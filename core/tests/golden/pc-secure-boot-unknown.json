@@ -21,6 +21,16 @@
       "default": true
     },
     {
+      "choice": "language",
+      "value": "en-us",
+      "default": true
+    },
+    {
+      "choice": "keyboard",
+      "value": "en-us",
+      "default": true
+    },
+    {
       "choice": "backup",
       "value": "full",
       "default": true

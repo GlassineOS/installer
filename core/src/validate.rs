@@ -380,6 +380,20 @@ pub fn check(d: &Description) -> Vec<Problem> {
                 }
             }
         }
+        if vocab::SETTING_CHOICES.iter().any(|x| x.id == c.id) {
+            if c.source != "fixed" || c.for_each.is_some() {
+                ck.p(
+                    path.clone(),
+                    "a setting of the installed system has fixed options and isn't a template (001 FR-012d)",
+                );
+            }
+            if !vocab::SETTING_BACKENDS.contains(&d.backend.as_str()) {
+                ck.p(
+                    format!("{path}.id"),
+                    format!("the {} backend doesn't write the installed system's settings (001 FR-012d)", d.backend),
+                );
+            }
+        }
         if c.for_each.is_some() && c.source != "fixed" {
             ck.p(format!("{path}.for_each"), "a template choice has fixed outcomes");
         }

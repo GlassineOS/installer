@@ -1264,6 +1264,7 @@ impl<M: Machine, E: PcEdge, S: ArtifactSource> Exec<'_, M, E, S> {
             content,
             recovery.as_ref(),
             splash.as_ref().map(|(r, n)| (r.as_str(), *n)),
+            pc_boot::settings_record(&self.choices).as_deref(),
         )
         .map_err(OpError::before)
     }

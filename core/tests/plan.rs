@@ -223,6 +223,36 @@ fn pc_with_windows_replaced() {
     assert_eq!(p.systems[0].outcome, "replaced");
 }
 
+/// 001 FR-012d: the installed system's language and keyboard are choices
+/// of the plan, from the description's lists, with defaults.
+#[test]
+fn a_pc_plan_has_the_language_and_keyboard() {
+    let ds = [valid(&pc())];
+    let refs: Vec<&Description> = ds.iter().collect();
+    let f = facts("pc-two-disks");
+    let rec = recognize(&refs, &f);
+    let get = |p: &glassine_installer::plan::Plan, k: &str| p.choices.iter().find(|c| c.choice == k).map(|c| (c.value.clone(), c.default));
+    let p = plan(&refs, &f, &rec, &input(&[], &[], true));
+    assert_eq!(get(&p, "language"), Some(("en-us".into(), true)));
+    assert_eq!(get(&p, "keyboard"), Some(("en-us".into(), true)));
+    let p = plan(&refs, &f, &rec, &input(&[("language", "de"), ("keyboard", "de")], &[], true));
+    assert_eq!(p.status, Status::Ready, "{:?}", p.reasons);
+    assert_eq!(get(&p, "language"), Some(("de".into(), false)));
+    assert_eq!(get(&p, "keyboard"), Some(("de".into(), false)));
+    let p = plan(&refs, &f, &rec, &input(&[("language", "xx"), ("keyboard", "dvorak")], &[], true));
+    assert_eq!(p.status, Status::Refused);
+    assert!(
+        p.reasons.iter().any(|r| r.contains("\"xx\" is not an option of \"language\"")),
+        "{:?}",
+        p.reasons
+    );
+    assert!(
+        p.reasons.iter().any(|r| r.contains("\"dvorak\" is not an option of \"keyboard\"")),
+        "{:?}",
+        p.reasons
+    );
+}
+
 #[test]
 fn a_prepared_device_in_fastboot_is_not_planned_for() {
     let ds = [valid(&noteair())];
