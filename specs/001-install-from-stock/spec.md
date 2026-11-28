@@ -262,7 +262,8 @@ texts the description provides.
   the installer writes them with the boot partition's files as boot's settings record
   ([boot-partition.md](https://github.com/GlassineOS/boot/blob/main/docs/boot-partition.md),
   "The settings record"). The installed system starts with that language and that layout
-  on its console until the person changes them there. An id the description doesn't
+  on its console until the person changes them there, and removes the record once it has
+  applied them. An id the description doesn't
   offer is refused at the plan, like any choice.
 - **FR-013**: The installation is complete only when the device has booted the first
   deployment and it has been accepted (boot 001). Until then, the installer shows the
