@@ -165,6 +165,22 @@ for_each = "systems"
 options = [{ id = "keep" }, { id = "replace", replaces_system = true }]
 default = "keep"
 
+# The installed system's language and keyboard layout (001 FR-012d): written with
+# the boot partition's files as boot's settings record, which the installed
+# system starts with (its console keymap and its language). The ids are the
+# first-run setup's (GlassineOS/shell) in lower case; es as a keyboard layout is this list's.
+[[choices]]
+id = "language"
+source = "fixed"
+options = [{ id = "en-us" }, { id = "en-gb" }, { id = "de" }, { id = "fr" }, { id = "es" }]
+default = "en-us"
+
+[[choices]]
+id = "keyboard"
+source = "fixed"
+options = [{ id = "en-us" }, { id = "en-gb" }, { id = "de" }, { id = "fr" }, { id = "es" }]
+default = "en-us"
+
 [[jobs]]
 id = "install"
 states = ["stock", "prepared"]
@@ -292,15 +308,27 @@ local = "Start the PC from the USB stick with the installer: switch it on and ch
 [texts.choices]
 target-disk = "The disk GlassineOS goes on. It uses the free space there, at least 26 GiB."
 systems = "What happens to this operating system."
+language = "The language GlassineOS starts in."
+keyboard = "The layout of the keyboard: GlassineOS starts with it, on its console too."
 
 [texts.options]
 "systems.keep" = "Keep it. It still starts; pick it in the firmware's boot menu."
 "systems.replace" = "Replace it. Everything on it, your files included, is deleted."
+"language.en-us" = "English (US)"
+"language.en-gb" = "English (UK)"
+"language.de" = "Deutsch"
+"language.fr" = "Français"
+"language.es" = "Español"
+"keyboard.en-us" = "English (US)"
+"keyboard.en-gb" = "English (UK)"
+"keyboard.de" = "German"
+"keyboard.fr" = "French (AZERTY)"
+"keyboard.es" = "Spanish"
 
 [texts.steps]
 back-up = "Back up every disk GlassineOS changes, whole, and the firmware's boot entries, then check the backup by reading it back."
 remove-system = "Delete the operating system you chose to replace."
 create-partitions = "Make GlassineOS's partitions in the free space: its boot partition, its system and the partition for your files."
 write-base = "Put GlassineOS on its new partition."
-write-boot = "Put the GlassineOS kernel and boot loader on its boot partition."
+write-boot = "Put the GlassineOS kernel and boot loader on its boot partition, with the language and keyboard you chose."
 add-boot-entry = "Add GlassineOS to the firmware's boot menu and start it first."

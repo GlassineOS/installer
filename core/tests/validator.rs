@@ -1113,3 +1113,16 @@ fn formats_1_and_2_have_none_of_the_ram_environments_writes() {
         rejects(&w, &format!("modes[{m}].departures[{j}].params.operation"));
     }
 }
+
+/// 001 FR-012d: a setting of the installed system has fixed options, and
+/// only a backend that writes the settings record offers one.
+#[test]
+fn a_setting_choice_has_fixed_options() {
+    pcm("id = \"language\"\nsource = \"fixed\"", "id = \"language\"\nsource = \"disks\"", "choices[2]");
+}
+
+#[test]
+fn a_setting_choice_the_backend_doesnt_write() {
+    let t = noteair() + "\n[[choices]]\nid = \"keyboard\"\nsource = \"fixed\"\noptions = [{ id = \"us\" }, { id = \"de\" }]\ndefault = \"us\"\n";
+    rejects(&t, "choices[1].id");
+}

@@ -44,6 +44,7 @@ fn the_records_are_the_golden_bytes() {
         Content::Artifact("initramfs".into()),
         Some(&r),
         None,
+        None,
     )
     .unwrap();
     let n = f.files.len();
@@ -75,4 +76,38 @@ fn the_records_are_the_golden_bytes() {
         "cmdline=console=ttyS0 quiet glassine.system=PARTUUID={} glassine.userdata=PARTUUID={USERDATA} glassine.img={id}\n",
         SYSTEM.to_ascii_lowercase()
     )));
+}
+
+#[test]
+fn the_settings_record_goes_before_the_loader_record() {
+    let (set, _) = sets();
+    let none = std::collections::BTreeMap::new();
+    assert_eq!(pc_boot::settings_record(&none), None);
+    let mut c = std::collections::BTreeMap::new();
+    c.insert("target-disk".to_string(), "disk1".to_string());
+    c.insert("keyboard".to_string(), "de".to_string());
+    c.insert("language".to_string(), "fr".to_string());
+    let r = pc_boot::settings_record(&c).unwrap();
+    golden("core/tests/golden/pc-boot/settings.rec", &r);
+    // worked out independently: the keys in the vocabulary's order, the check
+    let body = "format=1\nlanguage=fr\nkeyboard=de\n";
+    assert_eq!(r, format!("{body}check={}\n", sha(body.as_bytes())));
+    let keys = pc_boot::parse_record(r.as_bytes()).unwrap();
+    assert_eq!(keys.get("keyboard").map(String::as_str), Some("de"));
+    let f = pc_boot::files(
+        "x86-64",
+        ("boot-loader", 1),
+        &set,
+        "kernel",
+        Content::Artifact("initramfs".into()),
+        None,
+        None,
+        Some(&r),
+    )
+    .unwrap();
+    let n = f.files.len();
+    assert_eq!(f.files[n - 3].0.path, "glassine/settings.rec");
+    assert_eq!(f.files[n - 3].0.size, r.len() as u64);
+    assert!(matches!(&f.files[n - 3].1, Content::Bytes(b) if b == r.as_bytes()));
+    assert_eq!(f.files[n - 1].0.path, "glassine/loader.b");
 }

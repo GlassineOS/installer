@@ -41,6 +41,8 @@ pub const SETS: &str = "glassine/sets";
 pub const RECOVERY_DIR: &str = "glassine/recovery";
 /// The release's splash.
 pub const DEFAULT_SPLASH: &str = "glassine/splash/default.gspl";
+/// The installer's settings record (boot's "The settings record").
+pub const SETTINGS: &str = "glassine/settings.rec";
 /// The boot partition's volume label.
 pub const VOLUME_LABEL: &str = "GLASSINE";
 /// The longest command line a set is written with (room for the loader's
@@ -119,6 +121,21 @@ pub fn parse_record(b: &[u8]) -> Result<BTreeMap<String, String>, String> {
         return Err("no format line".into());
     }
     Ok(keys)
+}
+
+/// The settings record of the plan's setting choices (001 FR-012d, the
+/// keys in [`crate::vocab::SETTING_CHOICES`]' order), or `None` when the plan
+/// has none.
+pub fn settings_record(choices: &BTreeMap<String, String>) -> Option<String> {
+    let mut body = String::from("format=1\n");
+    let mut any = false;
+    for k in crate::vocab::SETTING_CHOICES {
+        if let Some(v) = choices.get(k.id) {
+            body.push_str(&format!("{}={v}\n", k.id));
+            any = true;
+        }
+    }
+    any.then(|| checked(&body))
 }
 
 /// A slot file: the record, then newlines up to [`SLOT_BYTES`].
@@ -591,6 +608,7 @@ pub type Recovery = (KernelSet, String, Option<String>);
 /// The boot partition's files: the loader at its two paths, the kernel set
 /// (`initrd` its `initrd`'s content), the recovery image, the splash (role,
 /// size), and the loader record's two slots last.
+#[allow(clippy::too_many_arguments)]
 pub fn files(
     arch: &str,
     loader: (&str, u64),
@@ -599,6 +617,7 @@ pub fn files(
     initrd: Content,
     recovery: Option<&Recovery>,
     splash: Option<(&str, u64)>,
+    settings: Option<&str>,
 ) -> Result<BootFiles, String> {
     let fallback = removable_path(arch).ok_or_else(|| format!("no removable-media path is known for {arch}"))?;
     let spec = |p: &str, size: u64| FileSpec { path: p.into(), size };
@@ -618,6 +637,9 @@ pub fn files(
     }
     if let Some((role, size)) = splash {
         out.push((spec(DEFAULT_SPLASH, size), Content::Artifact(role.into())));
+    }
+    if let Some(r) = settings {
+        out.push((spec(SETTINGS, r.len() as u64), Content::Bytes(r.as_bytes().to_vec())));
     }
     let lr = loader_record(set, recovery.map(|r| &r.0))?;
     let slot = slot_bytes(&lr)?;
@@ -655,10 +677,20 @@ mod tests {
         let r = KernelSet::new(("aa", 10), None, "", "1-2", "3-4", "", "").unwrap();
         assert_eq!(r.id, sha_hex(b"aa\n\n\n")[..16]);
         assert!(r.cmdline.starts_with("glassine.system="));
-        let f = files("x86-64", ("boot-loader", 5), &s, "kernel", Content::Artifact("initramfs".into()), None, None).unwrap();
+        let f = files(
+            "x86-64",
+            ("boot-loader", 5),
+            &s,
+            "kernel",
+            Content::Artifact("initramfs".into()),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
         assert_eq!(f.files[1].0.path, "EFI/BOOT/BOOTX64.EFI");
         assert_eq!(f.files[3].0.path, format!("glassine/sets/{}/initrd", s.id));
-        assert!(files("riscv64", ("boot-loader", 5), &s, "kernel", Content::Artifact("x".into()), None, None).is_err());
+        assert!(files("riscv64", ("boot-loader", 5), &s, "kernel", Content::Artifact("x".into()), None, None, None).is_err());
     }
 
     #[test]

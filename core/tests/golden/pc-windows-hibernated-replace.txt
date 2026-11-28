@@ -8,6 +8,8 @@ Notes:
 Choices:
   target-disk = first (default)
   systems.1 = replace
+  language = en-us (default)
+  keyboard = en-us (default)
   backup = full (default)
   backup-to = installer-media (default)
 
@@ -70,7 +72,7 @@ Steps:
      if it fails: previous-system-starts via step write-base
      if cut off after it: previous-system-starts via step write-boot
   5. write-boot (write-boot-files, in local) [untried, safe stop]
-     Put the GlassineOS kernel and boot loader on its boot partition.
+     Put the GlassineOS kernel and boot loader on its boot partition, with the language and keyboard you chose.
      if it fails: previous-system-starts via step write-boot
      if cut off after it: previous-system-starts via step add-boot-entry
   6. add-boot-entry (add-boot-entry, in local) [untried, safe stop]

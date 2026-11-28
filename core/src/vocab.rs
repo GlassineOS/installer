@@ -1170,6 +1170,19 @@ pub const CHOICE_SOURCES: &[Entry] = &[e("fixed", "options listed in the descrip
 
 pub const CHOICE_TEMPLATES: &[Entry] = &[e("systems", "repeated for each operating system inspecting found")];
 
+/// Choices that are settings of the installed system (001 FR-012d): where a
+/// description has one, the uefi-pc backend writes the person's answer with
+/// the boot partition's files as boot's settings record
+/// (GlassineOS/boot `docs/boot-partition.md`, "The settings record"), the
+/// key being the choice's id. A setting choice has fixed options.
+pub const SETTING_CHOICES: &[Entry] = &[
+    e("language", "the language the installed system starts in"),
+    e("keyboard", "the keyboard layout the installed system starts with"),
+];
+
+/// The backends that write setting choices.
+pub const SETTING_BACKENDS: &[&str] = &["uefi-pc"];
+
 pub const SYSTEM_KINDS: &[&str] = &["windows", "linux", "macos", "android", "other"];
 
 /// The standard state ids (FR-009); a description may add others.

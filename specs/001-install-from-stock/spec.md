@@ -81,6 +81,8 @@ the default and is confirmed by name. GlassineOS gets its own boot, system and d
 partitions in the free space of the disk the person picks. A PC whose firmware enforces
 Secure Boot is refused at the check, with how to switch it off (FR-016b). So is writing to a
 disk that holds a Windows volume Windows didn't shut down fully, with how to (FR-016c).
+The plan also asks for the language and the keyboard layout the installed system starts
+with (FR-012d).
 
 ### Scenario 6 – Keep the stock system (P2)
 
@@ -239,7 +241,8 @@ texts the description provides.
   gives it, holding the boot loader at its own path and at the firmware's removable-media
   path, the first kernel set (its initramfs assembled from the release's parts), the
   release's recovery image and default splash where it has them, and both slots of the
-  loader record naming them, the same record in each; its boot sector is written after
+  loader record naming them, the same record in each, and the settings record of FR-012d
+  where the plan has one; its boot sector is written after
   everything but the record's second slot, which goes last, so a cut leaves either no
   file system or one valid slot; then the firmware boot entry. Userdata is left for the first start (FR-012b).
   - Before the first write the installer keeps, beside the record, the disk's partition
@@ -252,6 +255,16 @@ texts the description provides.
     the installation's by the boot partition's unique ID: a resumed or repeated step
     reuses it. It goes first in the boot order; every other entry and its place in the
     order stay as they were. Nothing else in the firmware's settings is written.
+- **FR-012d**: Where the description offers them (a PC), the person chooses the language
+  and the keyboard layout of the installed system as choices of the plan, from the short
+  lists the description gives, each with a default (English (US) and the US layout). They
+  are shown in the plan, confirmed with it and kept in the record like every choice, and
+  the installer writes them with the boot partition's files as boot's settings record
+  ([boot-partition.md](https://github.com/GlassineOS/boot/blob/main/docs/boot-partition.md),
+  "The settings record"). The installed system starts with that language and that layout
+  on its console until the person changes them there, and removes the record once it has
+  applied them. An id the description doesn't
+  offer is refused at the plan, like any choice.
 - **FR-013**: The installation is complete only when the device has booted the first
   deployment and it has been accepted (boot 001). Until then, the installer shows the
   installation as unfinished.

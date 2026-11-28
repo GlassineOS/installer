@@ -693,6 +693,21 @@ fn installed(m: &Sim, c: &Case) -> Installed {
     assert!(r["cmdline"].starts_with("console=ttyS0 quiet glassine.system=PARTUUID=") && r["cmdline"].ends_with(&format!("glassine.img={rid}")));
     // the splash
     assert_eq!(fat::read::file(&vol, "glassine/splash/default.gspl"), Some(splash_file()));
+    // the settings record: the plan's language and keyboard (001 FR-012d)
+    let pj: serde_json::Value = serde_json::from_str(&c.plan).unwrap();
+    let chosen: BTreeMap<String, String> = pj["choices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| (x["choice"].as_str().unwrap().to_string(), x["value"].as_str().unwrap().to_string()))
+        .collect();
+    let settings = fat::read::file(&vol, "glassine/settings.rec").expect("the settings record");
+    assert_eq!(Some(String::from_utf8(settings.clone()).unwrap()), pc_boot::settings_record(&chosen));
+    let sr = pc_boot::parse_record(&settings).unwrap();
+    assert_eq!(
+        (sr["language"].as_str(), sr["keyboard"].as_str()),
+        (chosen["language"].as_str(), chosen["keyboard"].as_str())
+    );
     // userdata: not formatted by the installer (boot 009)
     assert_eq!(d.sha(userdata.0, 4096), d.sha(DISK - 4096 * 2, 4096), "userdata's start is as it was: zero");
     // our entry: first, the others after it in their order and unchanged
@@ -747,6 +762,20 @@ fn a_blank_disk_is_installed_with_a_verified_backup() {
     }
     // only the target disk was written, and only where the steps may
     assert!(m.log.iter().all(|(d, _, _)| *d == 0));
+}
+
+#[test]
+fn the_chosen_language_and_keyboard_go_to_the_settings_record() {
+    let mut m = blank_machine();
+    let c = case(&mut m, &[("language", "fr"), ("keyboard", "es")]);
+    let mut rec = record(&c);
+    let mut e = with_backup();
+    let r = go(&c, &mut rec, &mut m, &mut e);
+    assert!(matches!(r, Ok(Outcome::WaitingForAcceptance { .. })), "{r:?}");
+    let i = installed(&m, &c);
+    let vol = m.disks[0].clone().bytes(i.boot.0, i.boot.1);
+    let sr = pc_boot::parse_record(&fat::read::file(&vol, "glassine/settings.rec").unwrap()).unwrap();
+    assert_eq!((sr["language"].as_str(), sr["keyboard"].as_str()), ("fr", "es"));
 }
 
 #[test]
@@ -821,7 +850,10 @@ fn reference(machine: fn() -> Sim, choices: &[(&str, &str)]) -> (Case, Sim) {
 fn a_power_cut_in_any_write_resumes_to_the_same_machine() {
     for (machine, choices) in [
         (blank_machine as fn() -> Sim, vec![]),
-        (windows_machine as fn() -> Sim, vec![("systems.1", "replace")]),
+        (
+            windows_machine as fn() -> Sim,
+            vec![("systems.1", "replace"), ("language", "de"), ("keyboard", "de")],
+        ),
     ] {
         let (c, done) = reference(machine, &choices);
         let want = state(&done);

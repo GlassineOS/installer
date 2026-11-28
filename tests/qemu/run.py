@@ -703,7 +703,7 @@ POOL_MARKER = b"GlassineOS test pool image made by tests/qemu/run.py"
 # 32-40 GiB disks store about their used bytes.
 INSTALL_CASES = {
     "install-blank": (("nvme", "blank32"), [], False, False, False),
-    "install-windows-kept": (("sata", "windows"), [], False, False, True),
+    "install-windows-kept": (("sata", "windows"), ["language=fr", "keyboard=en-gb"], False, False, True),
     "install-resume": (("virtio", "blank32"), [], True, False, False),
     "install-backup": (("virtio", "data1g"), [], False, True, False),
 }
@@ -1161,6 +1161,11 @@ def install_case(name, args, boot, files, work: Path):
     check(lr.get("recovery") and fat_file(f"{rd}/vmlinuz") == arts["recovery"], "the recovery image")
     check(lr.get("recovery_rec") == hashlib.sha256(fat_file(f"{rd}/set.rec") or b"x").hexdigest(), "and its record, named by its sum")
     check(fat_file("glassine/splash/default.gspl") == arts["splash"], "the default splash")
+    # the language and keyboard chosen (001 FR-012d; the defaults where none was given)
+    chosen = dict(c.split("=", 1) for c in choices)
+    st = record_keys(fat_file("glassine/settings.rec") or b"")
+    want = (chosen.get("language", "en-us"), chosen.get("keyboard", "en-us"))
+    check((st.get("language"), st.get("keyboard")) == want, f"the settings record names the language and keyboard {want}: {st}")
     bootimg.unlink()
 
     # Windows kept: its entries and partitions byte for byte
