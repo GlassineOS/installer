@@ -25,6 +25,7 @@ check: lint test descriptions
 
 test:
 	$(CARGO) test --workspace
+	python3 -m unittest discover -s window/test
 
 lint:
 	$(CARGO) fmt --all --check

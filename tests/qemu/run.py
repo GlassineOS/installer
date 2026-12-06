@@ -706,6 +706,9 @@ INSTALL_CASES = {
     "install-windows-kept": (("sata", "windows"), ["language=fr", "keyboard=en-gb"], False, False, True),
     "install-resume": (("virtio", "blank32"), [], True, False, False),
     "install-backup": (("virtio", "data1g"), [], False, True, False),
+    # the installer window's way (spec 006): the plan confirmed by the control's text, a
+    # confirmation of another plan refused, progress and notes as records
+    "install-events": (("nvme", "blank32"), [], False, False, False),
 }
 # The description's sizes (boot, system, userdata's least) and the scaled-down ones.
 FULL = (2 * GIB, 16 * GIB, 8 * GIB)
@@ -957,7 +960,7 @@ def used_bytes(facts: dict, size: int) -> int:
     return 0
 
 
-def make_install_stick(p: Path, binary: Path, cw: Path, files: dict, choices: list, seed: bytes = None, small: bool = False) -> dict:
+def make_install_stick(p: Path, binary: Path, cw: Path, files: dict, choices: list, seed: bytes = None, small: bool = False, events: bool = False) -> dict:
     sparse(p, 1 * GIB)
     run("sgdisk", "-n1:1MiB:0", "-t1:0700", "-c1:GLINSTALL", p)
     off, size = part_start(p, 1)
@@ -977,6 +980,9 @@ def make_install_stick(p: Path, binary: Path, cw: Path, files: dict, choices: li
     extra = ["--backup", "/media/stick/backup"]
     args.write_text("".join(f"{a}\n" for a in extra) + "".join(f"--choice\n{c}\n" for c in choices))
     run("mcopy", "-i", img, args, "::/install-args")
+    if events:
+        (cw / "events").write_text("events\n")
+        run("mcopy", "-i", img, cw / "events", "::/events")
     if seed:
         # Another system's entry, first in the boot order (as Windows leaves it).
         (cw / "seed-Boot0007").write_bytes(seed)
@@ -1024,6 +1030,24 @@ def run_guest(args, boot, vars_fd, disks, stick, mode, log, kill_at=None):
         raise
 
 
+def events_checks(rec, text, cw: Path):
+    """The window's way of installing (spec 006 FR-006): another plan than the one shown is
+    refused before anything is written, and the confirmed one runs with its progress and notes
+    as one JSON record per line, ending in one `end` record."""
+    code, other = rec.get("log-refused", (None, ""))
+    check(code == 1, f"a confirmation of another plan is refused: exit {code}\n{(other or '')[-2000:]}")
+    ends = [json.loads(x) for x in (other or "").splitlines() if x.startswith('{"event"')]
+    check(ends and ends[-1]["event"] == "end" and ends[-1]["outcome"] == "refused", f"the refusal ends with an end record: {ends}")
+    evs = [json.loads(x) for x in (text or "").splitlines() if x.startswith('{"event"')]
+    kinds = {e["event"] for e in evs}
+    check({"note", "end"} <= kinds, f"note and end records came: {sorted(kinds)}")
+    # a bar needs step, done and total on every progress record (a small blank disk may have none)
+    check(all({"step", "done", "total"} <= e.keys() for e in evs if e["event"] == "progress"), "every progress record has step, done and total")
+    check(evs[-1]["event"] == "end" and evs[-1]["outcome"] == "complete", f"the last record is the end, complete: {evs[-1:]}")
+    check(sum(e["event"] == "end" for e in evs) == 1, "one end record")
+    (cw / "events.json").write_text(json.dumps(evs[:200], indent=1) + "\n")
+
+
 def install_case(name, args, boot, files, work: Path):
     print(f"case {name}:", flush=True)
     (bus, what), choices, cut, small, restore = INSTALL_CASES[name]
@@ -1045,7 +1069,7 @@ def install_case(name, args, boot, files, work: Path):
     if restore:
         subprocess.run(["cp", "--sparse=always", str(disk), str(original)], check=True)
     stick = cw / "stick.img"
-    arts = make_install_stick(stick, args.binary, cw, files, choices, seed, small)
+    arts = make_install_stick(stick, args.binary, cw, files, choices, seed, small, events=(name == "install-events"))
     vars_fd = cw / "OVMF_VARS.fd"
     shutil.copyfile(args.ovmf_vars, vars_fd)
     disks = [(bus, disk)]
@@ -1065,6 +1089,8 @@ def install_case(name, args, boot, files, work: Path):
         rec = records(lines)
         code, text = rec.get("log-install", (None, ""))
         check(code == 0, f"install finished: exit {code}\n{(text or '')[-3000:]}")
+        if name == "install-events":
+            events_checks(rec, text, cw)
     after = boot_vars(lines, "after")
     for k in ("facts-before", "facts-after"):
         if k in rec:

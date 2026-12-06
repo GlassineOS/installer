@@ -11,7 +11,9 @@
 # disk and one variable instead, so the host can see a write is caught.
 # glassine.mode=install (and resume) mounts the stick read-write and installs
 # on the PC from the release folder the stick holds (the record goes on the
-# stick too), printing the boot variables before and after.
+# stick too), printing the boot variables before and after. With an `events`
+# file on the stick it installs as the installer's window does (spec 006):
+# the plan confirmed by the control's text, progress as records.
 # glassine.mode=restore puts the stick's backup back (restore --pc) and
 # prints the boot variables after.
 
@@ -92,7 +94,15 @@ if [ "$mode" = install ] || [ "$mode" = resume ]; then
 	vars before
 	emit facts-before "$B" inspect --pc --json
 	mkdir -p "$S/rec"
-	if [ "$mode" = install ]; then
+	if [ "$mode" = install ] && [ -f "$S/events" ]; then
+		# the screens' way (spec 006): the plan as shown, a confirmation of another plan
+		# (refused, nothing written), then the confirmation of the plan shown; progress and
+		# notes as records on stdout
+		"$B" plan --dry-run --pc --release "$S/release/release.json" --developer --json > "$S/plan.json" 2>/dev/null
+		echo '{}' > "$S/other.json"
+		log refused sh -c "$B install --pc --description $S/uefi-pc.toml --release-dir $S/release --record $S/rec/refused.json --developer --events --confirmation 'Install as planned' --confirmed-plan $S/other.json $(tr '\n' ' ' <"$S/install-args") 2>&1"
+		log install sh -c "$B install --pc --description $S/uefi-pc.toml --release-dir $S/release --record $S/rec/record.json --developer --events --confirmation 'Install as planned' --confirmed-plan $S/plan.json $(tr '\n' ' ' <"$S/install-args") 2>&1"
+	elif [ "$mode" = install ]; then
 		# shellcheck disable=SC2046 # one argument per line
 		log install sh -c "echo install | $B install --pc --description $S/uefi-pc.toml --release-dir $S/release --record $S/rec/record.json --developer $(tr '\n' ' ' <"$S/install-args") 2>&1"
 	else

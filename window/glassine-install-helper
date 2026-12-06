@@ -1,0 +1,400 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The installer window's helper (specs/006-installer-window, FR-004 to FR-007).
+
+Runs as root (the live session lets the window's user run it, and only it). The window passes
+the screens' requests on as `glassine-install-helper VERB`, the request as one JSON object on
+standard input, and gets one JSON object back on standard output. The helper runs the
+installer program (glassine-install) and nothing else; every disk and firmware read or write is
+the installer program's.
+
+  hello             the release the drive carries, the session's settings, the installation
+                    this session already has (running, or a record that didn't end)
+  facts             this PC as `glassine-install inspect --pc --json` reads it
+  install-start     the installation of the plan the person confirmed, in a process of its own
+                    that outlives the window; {answers, plan, confirmation}
+  install-state     what the installation did since a byte offset: its records, the installation
+                    record as last saved, how it ended
+  install-stop      stop after the next step that is safe to stop after
+  install-resume    carry on from the record
+  restart, poweroff the PC, after the file systems are synced
+
+Configuration: /etc/glassine-installer/helper.conf (KEY=VALUE lines; GLASSINE_INSTALLER_CONF
+names another file), written by whatever starts the session:
+
+  installer     the glassine-install program
+  description   the PC's device description (uefi-pc.toml)
+  release_dir   the release folder (release.json and its files)
+  records       the folder the installation record and its backup go to (a new folder
+                records/<time> for each installation)
+  remount       a mount point to remount read-write for the run and read-only after, or empty
+  settings      a file with language=ID and keyboard=ID lines, or empty
+  state         where the helper keeps its own files (default /run/glassine-installer)
+  developer     yes: the plan's untried steps are asked for (the installer drive is a
+                developer preview)
+"""
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+CONF = os.environ.get("GLASSINE_INSTALLER_CONF", "/etc/glassine-installer/helper.conf")
+CHANNEL = 1
+KEY = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/+-]{0,127}$")
+CONFIRMATION = re.compile(r"^[^\x00-\x1f\x7f]{1,200}$")
+EVENTS_MAX = 2000  # the records one answer carries; the page asks again from `next`
+
+
+class Refused(Exception):
+    pass
+
+
+def config():
+    c = {"state": "/run/glassine-installer", "developer": "no", "remount": "", "settings": ""}
+    try:
+        with open(CONF, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    c[k.strip()] = v.strip()
+    except OSError as e:
+        raise Refused(f"no configuration ({CONF}: {e.strerror}): this isn't an installer session")
+    for k in ("installer", "description", "release_dir", "records"):
+        if not c.get(k):
+            raise Refused(f"{CONF} has no {k}")
+    return c
+
+
+def read(path, default=None):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return default
+
+
+def write_whole(path, text):
+    tmp = path + ".partial"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def alive(pid):
+    try:
+        with open(f"/proc/{int(pid)}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, ValueError, IndexError):
+        return False
+
+
+def run_state(c):
+    """The installation this session has: {pid, folder, record, kind} from state/run.json, or None."""
+    t = read(os.path.join(c["state"], "run.json"))
+    try:
+        return json.loads(t) if t else None
+    except ValueError:
+        return None
+
+
+def record_dirs(c):
+    try:
+        names = sorted(n for n in os.listdir(c["records"]) if os.path.isfile(os.path.join(c["records"], n, "record.json")))
+    except OSError:
+        return []
+    return [os.path.join(c["records"], n) for n in names]
+
+
+def settings(c):
+    out = {}
+    for line in (read(c["settings"], "") if c["settings"] else "").splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            if k in ("language", "keyboard") and VALUE.match(v):
+                out[k] = v
+    return out
+
+
+def efivars():
+    """The firmware's variables the installer writes, mounted where the session hasn't yet."""
+    d = "/sys/firmware/efi/efivars"
+    if os.path.isdir("/sys/firmware/efi") and not os.path.ismount(d):
+        subprocess.run(["modprobe", "efivarfs"], capture_output=True)
+        subprocess.run(["mount", "-t", "efivarfs", "efivarfs", d], capture_output=True)
+
+
+def remount(c, mode):
+    if c["remount"]:
+        r = subprocess.run(["mount", "-o", f"remount,{mode}", c["remount"]], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise Refused(f"{c['remount']} can't be mounted {mode}: {r.stderr.strip()}")
+
+
+def release_name(c):
+    return os.path.basename(c["release_dir"].rstrip("/"))
+
+
+def folder_label(c, rec):
+    """What the screens call the folder of the record: the drive's records folder, by its time."""
+    return "records/" + os.path.basename(rec) + " on the drive"
+
+
+# ---- the verbs --------------------------------------------------------------------------------
+
+def v_hello(c, req):
+    manifest = read(os.path.join(c["release_dir"], "release.json"))
+    out = {"channel": CHANNEL, "developer": c["developer"] == "yes", "settings": settings(c),
+           "release": {"name": release_name(c), "manifest": manifest} if manifest else None, "previous": None}
+    run = run_state(c)
+    if run:
+        rec = run["record"]
+        state = "running" if alive(run["pid"]) else "unfinished"
+        t = read(os.path.join(c["state"], "ended.json"))
+        if state == "unfinished" and t and '"complete"' in t:
+            state = "complete"
+        out["previous"] = {"state": state, "record": read(rec), "folder": folder_label(c, os.path.dirname(rec))}
+    else:
+        dirs = record_dirs(c)
+        if dirs:
+            rec = os.path.join(dirs[-1], "record.json")
+            out["previous"] = {"state": "unfinished", "record": read(rec), "folder": folder_label(c, dirs[-1])}
+    return out
+
+
+def v_facts(c, req):
+    efivars()
+    r = subprocess.run([c["installer"], "inspect", "--pc", "--json"], capture_output=True, text=True)
+    if r.returncode != 0 or not r.stdout.strip():
+        raise Refused(f"the installer couldn't read this PC: {(r.stderr or 'no answer').strip()[-500:]}")
+    return {"facts": r.stdout}
+
+
+def answers_args(a):
+    if not isinstance(a, dict):
+        raise Refused("the answers are not an object")
+    args = []
+    for k, v in sorted((a.get("choices") or {}).items()):
+        if not KEY.match(k) or not isinstance(v, str) or not VALUE.match(v):
+            raise Refused(f"a choice the installer can't take: {k!r}")
+        args += ["--choice", f"{k}={v}"]
+    for k, v in sorted((a.get("hardware") or {}).items()):
+        if not KEY.match(k) or not isinstance(v, bool):
+            raise Refused(f"a hardware answer the installer can't take: {k!r}")
+        args += ["--hardware", f"{k}={'yes' if v else 'no'}"]
+    return args
+
+
+def spawn_supervised(c, argv, run):
+    """Starts argv in a session of its own, with its output in state/events.log, and a watcher
+    that records how it ended and puts the data partition back read-only. Returns at once."""
+    os.makedirs(c["state"], exist_ok=True)
+    for n in ("events.log", "stderr.log", "ended.json", "run.json"):
+        try:
+            os.unlink(os.path.join(c["state"], n))
+        except OSError:
+            pass
+    pid = os.fork()
+    if pid:
+        os.waitpid(pid, 0)  # the first child exits at once: the second is the watcher
+        for _ in range(100):
+            if read(os.path.join(c["state"], "run.json")):
+                break
+            time.sleep(0.05)
+        return
+    # first child
+    os.setsid()
+    if os.fork():
+        os._exit(0)
+    # the watcher
+    try:
+        for fd in range(3, 256):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        # let go of the caller's pipes: the caller's read ends when the helper does, not the run
+        null = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(null, fd)
+        ev = os.open(os.path.join(c["state"], "events.log"), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+        er = os.open(os.path.join(c["state"], "stderr.log"), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+        nul = os.open(os.devnull, os.O_RDONLY)
+        p = subprocess.Popen(argv, stdin=nul, stdout=ev, stderr=er, close_fds=True)
+        run = dict(run, pid=p.pid, watcher=os.getpid())
+        write_whole(os.path.join(c["state"], "run.json"), json.dumps(run))
+        code = p.wait()
+        end = last_end(c)
+        if end is None:
+            tail = (read(os.path.join(c["state"], "stderr.log"), "") or "").strip().splitlines()[-1:] or [f"the installer program ended with status {code}"]
+            end = {"event": "end", "outcome": "failed" if code else "complete", "message": tail[0]}
+            with open(os.path.join(c["state"], "events.log"), "a", encoding="utf-8") as f:
+                f.write(json.dumps(end) + "\n")
+        elif end["outcome"] == "failed" and os.path.exists(run["record"] + ".cancel"):
+            end = dict(end, outcome="stopped")
+        write_whole(os.path.join(c["state"], "ended.json"), json.dumps(dict(end, code=code)))
+        try:
+            os.sync()
+            remount(c, "ro")
+        except Refused:
+            pass
+    finally:
+        os._exit(0)
+
+
+def last_end(c):
+    last = None
+    for line in (read(os.path.join(c["state"], "events.log"), "") or "").splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("event") == "end":
+            last = e
+    return last
+
+
+def v_install_start(c, req):
+    run = run_state(c)
+    if run and alive(run["pid"]):
+        raise Refused("an installation is already running in this session")
+    conf = req.get("confirmation")
+    if not isinstance(conf, str) or not CONFIRMATION.match(conf):
+        raise Refused("the confirmation is the text of the control the person used")
+    plan = req.get("plan")
+    if not isinstance(plan, str) or not plan.strip().startswith("{") or len(plan) > 4 << 20:
+        raise Refused("the plan the person confirmed is missing")
+    json.loads(plan)
+    args = answers_args(req.get("answers") or {})
+    os.makedirs(c["state"], exist_ok=True)
+    efivars()
+    remount(c, "rw")
+    try:
+        rec_dir = os.path.join(c["records"], time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))
+        os.makedirs(rec_dir)
+        plan_file = os.path.join(rec_dir, "confirmed-plan.json")
+        write_whole(plan_file, plan)
+        record = os.path.join(rec_dir, "record.json")
+        argv = [c["installer"], "install", "--pc", "--description", c["description"], "--release-dir", c["release_dir"],
+                "--record", record, "--backup", os.path.join(rec_dir, "backup"), "--events",
+                "--confirmation", conf, "--confirmed-plan", plan_file] + args
+        if c["developer"] == "yes" or (req.get("answers") or {}).get("developer") is True:
+            argv.append("--developer")
+        spawn_supervised(c, argv, {"kind": "install", "record": record, "folder": rec_dir})
+    except Exception:
+        remount(c, "ro")
+        raise
+    return {"ok": True, "folder": folder_label(c, rec_dir)}
+
+
+def v_install_state(c, req):
+    since = req.get("since", 0)
+    if not isinstance(since, int) or since < 0:
+        raise Refused("since is a byte offset")
+    log = os.path.join(c["state"], "events.log")
+    events, nxt = [], since
+    try:
+        with open(log, "rb") as f:
+            f.seek(since)
+            data = f.read()
+    except OSError:
+        data = b""
+    for raw in data.splitlines(keepends=True):
+        if not raw.endswith(b"\n"):
+            break  # a line still being written
+        nxt += len(raw)
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("event") in ("progress", "note", "end"):
+            events.append(e)
+        if len(events) >= EVENTS_MAX:
+            break
+    run = run_state(c)
+    rec = run["record"] if run else (os.path.join(record_dirs(c)[-1], "record.json") if record_dirs(c) else None)
+    ended = None
+    t = read(os.path.join(c["state"], "ended.json"))
+    if t:
+        try:
+            ended = json.loads(t)
+        except ValueError:
+            pass
+    running = bool(run and alive(run["pid"]))
+    return {"events": events, "next": nxt, "record": read(rec) if rec else None, "ended": ended if not running else None,
+            "running": running, "folder": folder_label(c, os.path.dirname(rec)) if rec else None}
+
+
+def v_install_stop(c, req):
+    run = run_state(c)
+    if not run or not alive(run["pid"]):
+        raise Refused("no installation is running")
+    with open(run["record"] + ".cancel", "w"):
+        pass
+    return {"ok": True}
+
+
+def v_install_resume(c, req):
+    run = run_state(c)
+    if run and alive(run["pid"]):
+        raise Refused("an installation is already running in this session")
+    dirs = record_dirs(c)
+    if not dirs:
+        raise Refused("there is no installation record to carry on from")
+    rec_dir = dirs[-1]
+    record = os.path.join(rec_dir, "record.json")
+    try:
+        os.unlink(record + ".cancel")
+    except OSError:
+        pass
+    efivars()
+    remount(c, "rw")
+    try:
+        argv = [c["installer"], "resume", "--record", record, "--backup", os.path.join(rec_dir, "backup"), "--events"]
+        spawn_supervised(c, argv, {"kind": "resume", "record": record, "folder": rec_dir})
+    except Exception:
+        remount(c, "ro")
+        raise
+    return {"ok": True}
+
+
+def power(what):
+    os.sync()
+    subprocess.Popen([what], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return {"ok": True}
+
+
+VERBS = {
+    "hello": v_hello, "facts": v_facts, "install-start": v_install_start, "install-state": v_install_state,
+    "install-stop": v_install_stop, "install-resume": v_install_resume,
+    "restart": lambda c, r: power("reboot"), "poweroff": lambda c, r: power("poweroff"),
+}
+
+
+def main(argv):
+    if len(argv) != 2 or argv[1] not in VERBS:
+        sys.stderr.write("usage: glassine-install-helper " + "|".join(VERBS) + "  (the request as JSON on standard input)\n")
+        return 2
+    try:
+        text = sys.stdin.read(8 << 20)
+        req = json.loads(text) if text.strip() else {}
+        if not isinstance(req, dict):
+            raise Refused("the request is not an object")
+        out = VERBS[argv[1]](config(), req)
+    except Refused as e:
+        out = {"error": "refused", "message": str(e)}
+    except (ValueError, OSError, subprocess.SubprocessError) as e:
+        out = {"error": "internal", "message": f"{type(e).__name__}: {e}"}
+    sys.stdout.write(json.dumps(out) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    sys.exit(main(sys.argv))

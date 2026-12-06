@@ -26,6 +26,8 @@ pub struct DirEdge {
     pub segment: u64,
     open: Option<(PathBuf, GzEncoder<Parts>)>,
     last: (String, u64),
+    /// progress and notes as one JSON record per line on stdout (see [`DirEdge::events`])
+    events: bool,
 }
 
 /// The default part size: below FAT32's 4 GiB file limit.
@@ -172,7 +174,16 @@ impl DirEdge {
             segment: SEGMENT,
             open: None,
             last: (String::new(), 0),
+            events: false,
         }
+    }
+
+    /// Progress and notes as one JSON record per line on stdout, for a program that shows
+    /// them (`{"event":"progress","step":S,"done":N,"total":N}`, `{"event":"note","line":L}`),
+    /// instead of the lines meant for a person.
+    pub fn events(mut self, on: bool) -> DirEdge {
+        self.events = on;
+        self
     }
 
     fn backup_dir(&self) -> Result<&Path, String> {
@@ -276,14 +287,25 @@ impl PcEdge for DirEdge {
     fn progress(&mut self, step: &str, done: u64, total: u64) {
         // one line per step and tenth
         let tenth = (done * 10).checked_div(total).unwrap_or(10);
-        if self.last.0 != step || self.last.1 != tenth {
+        if self.events {
+            // every change of a hundredth; a program shows a bar, not a log
+            let hundredth = (done * 100).checked_div(total).unwrap_or(100);
+            if self.last.0 != step || self.last.1 != hundredth {
+                self.last = (step.to_string(), hundredth);
+                println!("{}", serde_json::json!({"event": "progress", "step": step, "done": done, "total": total}));
+            }
+        } else if self.last.0 != step || self.last.1 != tenth {
             self.last = (step.to_string(), tenth);
             eprintln!("  {step}: {}%", tenth * 10);
         }
     }
 
     fn note(&mut self, line: &str) {
-        println!("{line}");
+        if self.events {
+            println!("{}", serde_json::json!({"event": "note", "line": line}));
+        } else {
+            println!("{line}");
+        }
     }
 
     fn cancel_requested(&mut self) -> bool {

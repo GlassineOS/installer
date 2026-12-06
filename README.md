@@ -160,6 +160,19 @@ asks for), [`specs/003-check`](specs/003-check/spec.md) and
 [#18](https://github.com/GlassineOS/installer/issues/18) and
 [#31](https://github.com/GlassineOS/installer/issues/31).
 
+### The window and the install mode
+
+On Linux the screens also open in a small window of their own, `window/glassine-install-window`
+(GTK 3 and WebKitGTK; specs/006-installer-window). It serves the screens from local files
+and passes their requests to `window/glassine-install-helper`, which runs `glassine-install`
+as root and nothing else. The installer drive's live session starts it.
+
+For this, `install --pc` takes three more flags: `--events` (one JSON line per progress step,
+note and the end, instead of the text), `--confirmation TEXT` (what the person pressed, in
+place of typing `CONFIRM`) and `--confirmed-plan PLAN.json` (the plan the person saw: if the
+plan now differs, nothing is written and the end record says `refused`). `resume` takes
+`--events`. `make check` tests the helper (`python3 -m unittest discover -s window/test`).
+
 ## The screens
 
 `web/` holds the installer's screens as static pages (decision 0015): Preact and htm as plain
