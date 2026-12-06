@@ -12,3 +12,5 @@ RUN apk add --no-cache musl-dev make mingw-w64-gcc \
 # The backup's file-system fixtures (pcwrite/tests/fs.rs): made with each file system's own
 # tools, checked with its fsck, read back without mounting.
 RUN apk add --no-cache e2fsprogs e2fsprogs-extra btrfs-progs dosfstools mtools ntfs-3g-progs
+# The installer window's helper tests (window/test): Python 3.
+RUN apk add --no-cache python3
