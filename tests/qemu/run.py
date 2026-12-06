@@ -1040,7 +1040,9 @@ def events_checks(rec, text, cw: Path):
     check(ends and ends[-1]["event"] == "end" and ends[-1]["outcome"] == "refused", f"the refusal ends with an end record: {ends}")
     evs = [json.loads(x) for x in (text or "").splitlines() if x.startswith('{"event"')]
     kinds = {e["event"] for e in evs}
-    check({"progress", "end"} <= kinds, f"progress and end records came: {sorted(kinds)}")
+    check({"note", "end"} <= kinds, f"note and end records came: {sorted(kinds)}")
+    # a bar needs step, done and total on every progress record (a small blank disk may have none)
+    check(all({"step", "done", "total"} <= e.keys() for e in evs if e["event"] == "progress"), "every progress record has step, done and total")
     check(evs[-1]["event"] == "end" and evs[-1]["outcome"] == "complete", f"the last record is the end, complete: {evs[-1:]}")
     check(sum(e["event"] == "end" for e in evs) == 1, "one end record")
     (cw / "events.json").write_text(json.dumps(evs[:200], indent=1) + "\n")
