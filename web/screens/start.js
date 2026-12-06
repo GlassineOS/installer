@@ -13,9 +13,13 @@ export function Start({ s, state }) {
   const connect = (kind) => (s ? s.connect(kind) : '#/start');
   const dev = useDevice(s);
   const drive = s ? s.link('drive') : '#/drive';
+  const bridge = !!(s && s.bridge);
   return html`<${Page} s=${null} step="start" eyebrow="GlassineOS installer" title="Install GlassineOS"
       lead="The installer finds out what your machine is, shows you everything it would do, and does it only after you confirm. If anything goes wrong, it says how to get back.">
-    ${noUsb ? null : html`<${DeviceCard} s=${s} dev=${dev} offer />`}
+    ${bridge ? html`<${Admonition} kind="warning" seal="G" label="Developer preview" title="The PC steps of this installer are untried on real PCs" id="developer-preview">
+      <p>An installation writes to the disk you choose. Back up what matters first: the installer backs up what it replaces, but a real PC is the first place this has not run in a virtual machine.</p>
+    </${Admonition}>` : null}
+    ${noUsb || bridge ? null : html`<${DeviceCard} s=${s} dev=${dev} offer />`}
     ${noUsb ? html`<${Admonition} kind="warning" seal="G" label="This browser can’t reach devices" title="Open this page in a Chromium-based browser" id="nowebusb">
       <p>This browser can’t talk to devices over USB. These can: ${BROWSERS}, on a computer with Linux, Windows or macOS.</p>
       <p><strong>Way out:</strong> nothing has happened. Close this page.</p>
@@ -27,7 +31,11 @@ export function Start({ s, state }) {
       <div class="ins-buttons" style="margin-top:12px"><a id="go-drive" class="il-btn ins-primary" href=${drive}>Install on a PC</a></div>
     </section>` : html`
       <div class="ins-grid">
-        <section class="ins-card ins-card--strong">
+        ${bridge ? html`<section class="ins-card ins-card--strong">
+          <span class="ins-tagline">An e-ink device</span>
+          <h2 class="ins-h2">Connect a device</h2>
+          <p>This window can’t talk to USB devices. Use the installer in a Chromium-based browser (${BROWSERS}) on a computer the device is connected to.</p>
+        </section>` : html`<section class="ins-card ins-card--strong">
           <span class="ins-tagline">An e-ink device</span>
           <h2 class="ins-h2">Connect a device</h2>
           <p>For an e-ink device, connected to this computer.</p>
@@ -37,7 +45,7 @@ export function Start({ s, state }) {
             <li>A USB cable that carries data, not only charge.</li>
           </ul>
           <div class="ins-buttons" style="margin-top:12px"><a id="go-device" class=${live ? 'il-btn' : 'il-btn ins-primary'} href=${connect('device')}>Connect a device</a></div>
-        </section>
+        </section>`}
         <section class="ins-card ins-card--strong">
           <span class="ins-tagline">A PC</span>
           <h2 class="ins-h2">Install on this PC</h2>
@@ -48,7 +56,7 @@ export function Start({ s, state }) {
             <div class="ins-buttons" style="margin-top:12px"><a id="go-drive" class="il-btn" href=${drive}>Install on a PC</a></div>`}
         </section>
       </div>
-      ${s && s.liveDevice ? html`<p class="ins-small">An installation was cut off, or you stopped it? <a class="il-link" id="carry-on" href="#/resume">Carry on with an installation</a>: it resumes from its record, next to its backup.</p>` : null}
+      ${s && s.liveDevice && !bridge ? html`<p class="ins-small">An installation was cut off, or you stopped it? <a class="il-link" id="carry-on" href="#/resume">Carry on with an installation</a>: it resumes from its record, next to its backup.</p>` : null}
       <p class="ins-soft ins-small">Only want to know? The check and the plan change nothing. You can stop after either and keep the report.</p>`}
     <${Actions} next=${noUsb ? 'A device needs one of the browsers named. A PC’s USB stick works in this one.' : 'The installer finds out what your machine is. Nothing is written.'}
       out="Close this page. Nothing has happened."

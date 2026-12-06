@@ -431,7 +431,7 @@ fn execute(
 pub fn install_cmd(args: &[String]) -> Result<ExitCode, String> {
     let o: Opts = opts(
         args,
-        &["--developer", "--pc"],
+        &["--developer", "--pc", "--events"],
         &[
             "--root",
             "--description",
@@ -443,8 +443,14 @@ pub fn install_cmd(args: &[String]) -> Result<ExitCode, String> {
             "--hardware",
             "--job",
             "--free",
+            "--confirmation",
+            "--confirmed-plan",
         ],
     )?;
+    let events = o.has("--events");
+    if events && super::pc_root(&o).is_none() {
+        return Err("--events is for installing on a PC (--pc)".into());
+    }
     let (Some(desc), Some(rel)) = (o.one("--description"), o.one("--release-dir")) else {
         return Err(format!("install needs --description and --release-dir\n\n{USAGE}"));
     };
@@ -477,16 +483,39 @@ pub fn install_cmd(args: &[String]) -> Result<ExitCode, String> {
     let refs = [&d];
     let rec = recognize::recognize(&refs, &facts);
     let p = plan::plan(&refs, &facts, &rec, &input);
-    print!("{}", plan::render(&p, rec.matched(&refs)));
+    if !events {
+        print!("{}", plan::render(&p, rec.matched(&refs)));
+    }
     match p.status {
         Status::Ready => {}
         Status::DeveloperOnly if input.developer => {}
         _ => {
             eprintln!("this plan isn't run");
+            end_event(events, "refused", Some("the plan's status doesn't allow running it"));
             return Ok(ExitCode::from(3));
         }
     }
     let plan_json = serde_json::to_string_pretty(&p).map_err(|e| e.to_string())?;
+    // The confirmation as the text of the control the person used, for the plan they were
+    // shown: the run is that plan and nothing else.
+    let confirmation = match (o.one("--confirmation"), o.one("--confirmed-plan")) {
+        (None, None) => None,
+        (Some(text), Some(file)) => {
+            let text = text.trim();
+            if text.is_empty() || text.len() > 200 || text.chars().any(char::is_control) {
+                return Err("--confirmation is the text of the control that confirmed, 1 to 200 characters".into());
+            }
+            let shown: serde_json::Value = serde_json::from_str(&read(Path::new(file))?).map_err(|e| format!("{file}: not a plan: {e}"))?;
+            let mine: serde_json::Value = serde_json::from_str(&plan_json).map_err(|e| e.to_string())?;
+            if shown != mine {
+                eprintln!("the plan the person confirmed is not the plan this PC gives now: nothing was done");
+                end_event(events, "refused", Some("the plan changed since it was shown"));
+                return Ok(ExitCode::from(1));
+            }
+            Some(text.to_string())
+        }
+        _ => return Err("--confirmation and --confirmed-plan go together".into()),
+    };
     let backup = o.one("--backup").map(PathBuf::from);
     if let Some(root) = &pc {
         pc_places(root, &plan_json, &record_path, backup.as_deref())?;
@@ -506,16 +535,22 @@ pub fn install_cmd(args: &[String]) -> Result<ExitCode, String> {
         .iter()
         .map(|r| artifacts.artifact(r).map_err(|e| e.to_string()))
         .collect::<Result<Vec<_>, _>>()?;
-    for a in &arts {
-        println!("  {}: {} ({} bytes, sha256 {})", a.role, a.file, a.size, a.sha256);
-    }
-    println!("Type {CONFIRM:?} to run this plan on the device; anything else stops here.");
-    let mut line = String::new();
-    std::io::stdin().lock().read_line(&mut line).map_err(|e| e.to_string())?;
-    if line.trim() != CONFIRM {
-        println!("not confirmed: nothing was done");
-        return Ok(ExitCode::from(1));
-    }
+    let confirmed_text = match confirmation {
+        Some(t) => t,
+        None => {
+            for a in &arts {
+                println!("  {}: {} ({} bytes, sha256 {})", a.role, a.file, a.size, a.sha256);
+            }
+            println!("Type {CONFIRM:?} to run this plan on the device; anything else stops here.");
+            let mut line = String::new();
+            std::io::stdin().lock().read_line(&mut line).map_err(|e| e.to_string())?;
+            if line.trim() != CONFIRM {
+                println!("not confirmed: nothing was done");
+                return Ok(ExitCode::from(1));
+            }
+            CONFIRM.to_string()
+        }
+    };
     // On a PC the backup is made by the run's first step, into --backup.
     let b = if pc.is_some() {
         None
@@ -528,7 +563,7 @@ pub fn install_cmd(args: &[String]) -> Result<ExitCode, String> {
         &std::fs::read(desc).map_err(|e| e.to_string())?,
         &plan_json,
         Confirmation {
-            text: CONFIRM.into(),
+            text: confirmed_text,
             at: None,
         },
         arts,
@@ -547,8 +582,16 @@ pub fn install_cmd(args: &[String]) -> Result<ExitCode, String> {
     whole.write_temp((serde_json::to_string_pretty(&inputs).unwrap() + "\n").as_bytes())?;
     whole.commit()?;
     match pc {
-        Some(root) => execute_pc(&d, sha, input.developer, rec, &rel, backup, &record_path, &root),
+        Some(root) => execute_pc(&d, sha, input.developer, rec, &rel, backup, &record_path, &root, events),
         None => execute(&d, sha, input.developer, rec, &rel, backup, &record_path),
+    }
+}
+
+/// With `--events`: the end of the run as a record on stdout (`outcome`: complete, failed,
+/// refused).
+fn end_event(events: bool, outcome: &str, message: Option<&str>) {
+    if events {
+        println!("{}", serde_json::json!({"event": "end", "outcome": outcome, "message": message}));
     }
 }
 
@@ -601,6 +644,7 @@ fn execute_pc(
     backup: Option<PathBuf>,
     record_path: &Path,
     root: &Path,
+    events: bool,
 ) -> Result<ExitCode, String> {
     use glassine_installer::pc_execute::{self, PcJob};
     use glassine_installer_pcwrite::{DirEdge, LinuxMachine};
@@ -609,7 +653,7 @@ fn execute_pc(
     cancel.push(".cancel");
     let target = pc_target(&rec.plan)?;
     let mut machine = LinuxMachine::new(root, target)?;
-    let mut edge = DirEdge::new(record_path, backup, Some(PathBuf::from(&cancel)));
+    let mut edge = DirEdge::new(record_path, backup, Some(PathBuf::from(&cancel))).events(events);
     eprintln!(
         "to stop after the next step that is safe to stop after, create {}",
         PathBuf::from(cancel).display()
@@ -626,7 +670,11 @@ fn execute_pc(
                 Outcome::WaitingForAcceptance { check, .. } => check,
                 Outcome::Complete => String::new(),
             };
-            println!("every step is done. {check} GlassineOS sets itself up at its first start.");
+            if events {
+                end_event(events, "complete", Some(&check));
+            } else {
+                println!("every step is done. {check} GlassineOS sets itself up at its first start.");
+            }
             Ok(ExitCode::SUCCESS)
         }
         Err(s) => {
@@ -636,6 +684,7 @@ fn execute_pc(
                 record_path.display(),
                 record_path.display()
             );
+            end_event(events, "failed", Some(&s.to_string()));
             Ok(ExitCode::from(1))
         }
     }
@@ -643,13 +692,14 @@ fn execute_pc(
 
 #[cfg(not(target_os = "linux"))]
 #[allow(clippy::too_many_arguments)]
-fn execute_pc(_: &Description, _: String, _: bool, _: Record, _: &Path, _: Option<PathBuf>, _: &Path, _: &Path) -> Result<ExitCode, String> {
+fn execute_pc(_: &Description, _: String, _: bool, _: Record, _: &Path, _: Option<PathBuf>, _: &Path, _: &Path, _: bool) -> Result<ExitCode, String> {
     Err("installing on the PC this runs on works on Linux only".into())
 }
 
 /// `resume --record PATH [--backup DIR]`
 pub fn resume_cmd(args: &[String]) -> Result<ExitCode, String> {
-    let o = opts(args, &[], &["--record", "--backup"])?;
+    let o = opts(args, &["--events"], &["--record", "--backup"])?;
+    let events = o.has("--events");
     let record_path = PathBuf::from(o.one("--record").ok_or(format!("resume needs --record\n\n{USAGE}"))?);
     let rec = record::load(&mut FileStore(record_path.clone()))?.ok_or_else(|| format!("{}: no record", record_path.display()))?;
     let inputs: serde_json::Value = serde_json::from_str(&read(&inputs_path(&record_path))?).map_err(|e| e.to_string())?;
@@ -662,7 +712,7 @@ pub fn resume_cmd(args: &[String]) -> Result<ExitCode, String> {
     let mut rec = rec;
     if let Some(root) = inputs.get("pc_root").and_then(|v| v.as_str()).map(PathBuf::from) {
         pc_places(&root, &rec.plan, &record_path, backup.as_deref())?;
-        return execute_pc(&d, sha, developer, rec, &rel, backup, &record_path, &root);
+        return execute_pc(&d, sha, developer, rec, &rel, backup, &record_path, &root, events);
     }
     if rec.backup.is_none()
         && let Some(b) = &backup

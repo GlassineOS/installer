@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=GlassineOS installer
+GenericName=Installer
+Comment=Install GlassineOS on this PC
+Exec=glassine-install-window
+Icon=system-software-install
+Terminal=false
+Categories=System;
+StartupWMClass=org.glassine.Installer

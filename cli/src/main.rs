@@ -42,7 +42,8 @@ pub(crate) const USAGE: &str = "usage:
   glassine-install host-setup [--print]
   glassine-install install --description FILE --release-dir DIR [--backup DIR] [--developer] [--record PATH]
                            [--facts FACTS.json | --pc [--root DIR]] [--choice K=V]... [--hardware H=yes|no]... [--job JOB]
-  glassine-install resume --record PATH [--backup DIR]
+                           [--confirmation TEXT --confirmed-plan PLAN.json] [--events]
+  glassine-install resume --record PATH [--backup DIR] [--events]
   glassine-install restore --pc --backup DIR [--disk N] [--root DIR]
   glassine-install schema
   glassine-install lock-unpinned LOCKFILE
@@ -123,6 +124,15 @@ already answers as the new one. The installer restarts the device itself where i
 bootloader from stock Android when adb is on PATH) and otherwise says what to press; a running adb
 server can hold the boot loader's interface (adb kill-server frees it). After the last restart the
 installer can't see GlassineOS yet: it says what to check.
+
+--confirmation TEXT --confirmed-plan PLAN.json (install, for a program that shows the plan and asks
+the person itself, such as the installer's window) take the place of typing \"install\": TEXT is the
+control the person used (it goes into the record as the confirmation), PLAN.json the plan they were shown
+(plan --json); the run is refused, and nothing is written, unless that is the plan the PC gives now.
+--events (with --pc, also on resume) prints progress and notes as one JSON record per line on stdout
+instead of lines for a person ({\"event\":\"progress\",\"step\":..,\"done\":..,\"total\":..},
+{\"event\":\"note\",\"line\":..}) and ends with {\"event\":\"end\",\"outcome\":\"complete|failed|refused\",
+\"message\":..}; the exit status is the same.
 
 install --pc installs on the PC it runs on (Linux only), from a live read of it (--root DIR: a
 tree standing for one): it writes only the plan's target disk, opened exclusively and refused

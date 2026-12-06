@@ -21,6 +21,7 @@ export function Confirm({ s, state }) {
   const [ack, setAck] = useState(false);
   const [typed, setTyped] = useState('');
   const [relErr, setRelErr] = useState(null);
+  const [startErr, setStartErr] = useState(null);
   if (!p) {
     return html`<${Page} s=${s} step="confirm" eyebrow="Confirm" title="Confirm the plan"><${NoRecord} s=${s} what="these choices" />
       <${Actions} next="Nothing, until there is a plan." out="Stop here. Nothing was changed." buttons=${[{ label: 'Back to the plan', href: s.link('plan') }]} /></${Page}>`;
@@ -89,7 +90,14 @@ export function Confirm({ s, state }) {
         ${fileOk ? null : html`<p class="ins-small"><a class="il-link" href=${s.link('supply')} id="to-supply">${got ? 'Back to the file' : 'Choose the file'}</a></p>`}
       </div>
     </section>` : null}
-    ${s.liveDevice ? html`<section class="ins-stack" id="release">
+    ${s.bridge ? html`<section class="ins-stack" id="release">
+      <h2 class="ins-h2">The release to install</h2>
+      <div class=${rel ? 'ins-card' : 'ins-card ins-card--warn'}>
+        <span class="il-label">On the installer’s USB stick</span>
+        <span class="ins-card__title" style="overflow-wrap: anywhere" id="release-name">${rel ? rel.name : 'The stick carries no release'}</span>
+        <p class="ins-small">${rel ? `Its manifest names ${Object.keys(rel.artifacts).length} files; the plan above is the plan for them. Each file is checked against the manifest before it is written. Nothing is downloaded.` : 'Without a release there is nothing to install.'}</p>
+      </div>
+    </section>` : s.liveDevice ? html`<section class="ins-stack" id="release">
       <h2 class="ins-h2">The release to install</h2>
       <div class=${rel ? 'ins-card' : 'ins-card ins-card--warn'}>
         <span class="il-label">A folder on this computer</span>
@@ -107,11 +115,18 @@ export function Confirm({ s, state }) {
         <span id="osname-state" class="ins-small ins-soft">${typed === '' ? 'Not typed yet.' : typedOk ? 'Matches.' : 'Doesn’t match yet.'}</span>
       </label>
     </section>` : null}
+    ${startErr ? html`<${Admonition} kind="warning" seal="G" label="Not started" title="The installer didn’t start the installation" id="start-error"><p>${String(startErr.message || startErr)}</p><p><strong>Way out:</strong> nothing was written. Go back to the plan, or stop here.</p></${Admonition}>` : null}
     <p class="ins-small ins-soft">You can stop at any time: the installer stops at the next safe point and offers to resume or undo.</p>
     <${Actions} next=${next} out="Go back to the plan, or stop here. Nothing has changed."
       buttons=${[
         // Live, the confirmation is what lets the installation start (records/index.js confirmPlan).
-        s.liveDevice && s.confirmPlan
+        s.bridge && s.confirmPlan
+          ? { label: 'Install as planned', onClick: () => {
+            setStartErr(null);
+            s.confirmPlan(s.machine, s.input, 'Install as planned');
+            s.startInstall(s.machine, s.input).then(() => { location.hash = s.link('install'); }, setStartErr);
+          }, primary: true, disabled: !ok, id: 'install' }
+          : s.liveDevice && s.confirmPlan
           ? { label: 'Install as planned', onClick: () => { s.confirmPlan(s.machine, s.input, 'Install as planned'); location.hash = s.link('backup'); }, primary: true, disabled: !ok, id: 'install' }
           : { label: 'Install as planned', href: s.link('backup'), primary: true, disabled: !ok, id: 'install' },
         need ? { label: 'Back to the file', href: s.link('supply') } : { label: 'Back to the plan', href: s.link('plan') },

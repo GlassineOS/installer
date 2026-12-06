@@ -87,10 +87,18 @@
 import { descriptionTexts } from './description-texts.js';
 import { storeSupported, pickFolder, newFolder, folderName, folderStore } from '../lib/store.js';
 import { openRelease, folderState, readRecord, readInputs, saveNewRecord, installHost } from '../lib/install.js';
+import * as channel from './bridge.js';
 
 const at = (path) => new URL(path, import.meta.url);
 
 export const FIXTURES = new URLSearchParams(location.search).get('fixtures') === '1';
+
+// In the installer's window (specs/006-installer-window) the page reaches this PC through the
+// window's channel to the installer program instead of a device through WebUSB: the machine is
+// this PC, its facts are the program's, and the installation is the program's run, in the
+// session, not the page's (records/bridge.js).
+export const BRIDGE = !FIXTURES && channel.available();
+let drive = null; // BRIDGE: what `hello` said: the release the drive carries, the session's settings
 
 // Each golden file, with the facts and the input core/tests/plan.rs plans it from.
 export const GOLDEN_PLANS = {
@@ -200,6 +208,28 @@ function wasm() {
 // Load it with the page, so a click on "Choose the device" opens the chooser at once.
 if (!FIXTURES) wasm().catch(() => {});
 
+// The records of this PC as the window's channel gives them: once, when the page starts.
+export const bridgeInfo = () => drive;
+async function initBridge() {
+  const h = await channel.ask('hello');
+  drive = h;
+  const m = await wasm();
+  const manifest = h.release && h.release.manifest;
+  if (manifest) {
+    const parsed = JSON.parse(manifest);
+    releases.set(THIS_PC, { name: h.release.name, manifest, artifacts: parsed.artifacts || {}, drive: true });
+  }
+  const prev = h.previous;
+  if (prev && prev.record) {
+    // An installation of this session that is writing, or was cut off: the screens open on it.
+    const st = await channel.ask('install-state', { since: 0 });
+    inst = { state: prev.state === 'running' ? 'running' : 'found', bridge: true, folder: prev.folder, release: h.release && h.release.name,
+      developer: true, view: view(m, st.record || prev.record), result: null, error: null, progress: null, prompt: null, notes: [], since: 0 };
+    if (prev.state === 'running') pollBridge();
+    else if (prev.state === 'complete') inst.state = 'complete';
+  }
+}
+
 const live = new Map(); // machine -> { facts, report }
 let inspected = 0;
 
@@ -297,6 +327,15 @@ export async function connectDevice() {
 // Whether this page has the answers of that machine (live; a reload forgets them).
 export const knows = (machine) => machine === THIS_PC || live.has(machine);
 
+// This PC's facts through the channel (once; a reload of the page asks again).
+async function pcEntry() {
+  if (!live.has(THIS_PC)) {
+    const r = await channel.ask('facts');
+    live.set(THIS_PC, { facts: typeof r.facts === 'string' ? r.facts : JSON.stringify(r.facts), report: null });
+  }
+  return live.get(THIS_PC);
+}
+
 function liveFacts(machine) {
   if (machine === THIS_PC) {
     throw new Error('A browser can’t read this PC. Start the PC from the GlassineOS USB stick: the installer opens there and reads it.');
@@ -308,14 +347,14 @@ function liveFacts(machine) {
 
 export async function inspect(machine) {
   if (FIXTURES) return fixtureInspect(machine);
-  const got = liveFacts(machine), m = await wasm();
+  const got = BRIDGE && machine === THIS_PC ? await pcEntry() : liveFacts(machine), m = await wasm();
   if (!got.report) got.report = call(() => m.check(got.facts));
   return got.report;
 }
 
 export async function plan(machine, input) {
   if (FIXTURES) return fixturePlan(machine, input);
-  const got = liveFacts(machine), m = await wasm();
+  const got = BRIDGE && machine === THIS_PC ? await pcEntry() : liveFacts(machine), m = await wasm();
   const { release: _fixture, ...answers } = normalInput(input);
   // The release the person chose for this device: its manifest is part of the plan (002 FR-019a).
   const rel = releases.get(machine);
@@ -639,6 +678,7 @@ export async function startInstall(machine, input) {
   if (busy()) return installRun();
   if (!confirmed(machine, input)) throw new Error('Confirm the plan first: the installation runs only the plan you confirmed, with this release.');
   const confirmation = confirmations.get(machine).text;
+  if (BRIDGE && machine === THIS_PC) return startBridgeInstall(machine, input, confirmation);
   const f = folderOf(machine);
   if (!f) throw new Error('Choose the backup the installation rests on first.');
   const rel = releases.get(machine);
@@ -687,6 +727,7 @@ export async function chooseRunRelease() {
 }
 
 export async function resumeInstall() {
+  if (inst && inst.bridge && !busy()) return resumeBridgeInstall();
   if (!inst || busy()) return installRun();
   if (!inst.rel) throw new Error('Choose the release folder first.');
   if (current && current.state === 'open') throw new Error('Restart the device first: the check’s connection still holds it.');
@@ -695,7 +736,106 @@ export async function resumeInstall() {
 
 export function stopInstall() {
   if (!busy()) return;
+  if (inst.bridge) {
+    inst.state = 'stopping';
+    instChanged(true);
+    channel.ask('install-stop').catch((e) => { inst.notes.push(String(e.message || e)); instChanged(true); });
+    return;
+  }
   inst.cancel = true;
   inst.state = 'stopping';
   instChanged(true);
 }
+
+// ---- the installation through the window's channel (specs/006-installer-window) -----------------
+//
+// The run is the installer program's, in the session: the page starts it with the plan the person
+// confirmed and then only reads: the record as last saved (shown by the core, record_view_format 1),
+// the program's progress and notes, and how it ended. Closing the window doesn't stop it; the page
+// that opens again finds it (initBridge).
+
+let polling = null;
+function pollBridge() {
+  if (polling) return;
+  const tick = async () => {
+    if (!inst || !inst.bridge) { polling = null; return; }
+    let st;
+    try { st = await channel.ask('install-state', { since: inst.since || 0 }); } catch (e) {
+      inst.notes.push(`The installer program didn’t answer: ${e.message}`);
+      instChanged(true);
+      polling = setTimeout(tick, 2000);
+      return;
+    }
+    const m = await wasm();
+    inst.since = st.next;
+    for (const ev of st.events || []) {
+      if (ev.event === 'progress') inst.progress = { step: ev.step, done: ev.done, total: ev.total };
+      else if (ev.event === 'note') { inst.notes.push(ev.line); if (inst.notes.length > 50) inst.notes.shift(); }
+    }
+    if (st.record) { try { inst.view = view(m, st.record); } catch { /* the next save tells */ } }
+    if (st.folder) inst.folder = st.folder;
+    const end = st.ended;
+    if (end) {
+      inst.progress = null;
+      if (end.outcome === 'complete') {
+        inst.state = 'complete';
+        inst.result = { outcome: 'complete', check: end.message || '', went_on_past: [] };
+      } else {
+        const step = (inst.view.steps.find((x) => x.state !== 'done') || {}).step || null;
+        inst.state = 'stopped';
+        inst.result = { outcome: 'stopped', step, why: end.outcome === 'stopped' ? 'Stopped by you at a safe point.' : (end.message || 'The installer program stopped.'),
+          escape: null, may_have_changed: end.outcome !== 'refused' };
+      }
+      instChanged(true);
+      polling = null;
+      return;
+    }
+    if (inst.state === 'found') inst.state = 'running';
+    instChanged();
+    polling = setTimeout(tick, 400);
+  };
+  polling = setTimeout(tick, 0);
+}
+
+async function startBridgeInstall(machine, input, confirmation) {
+  const m = await wasm();
+  const rel = releases.get(machine);
+  const p = await plan(machine, input);
+  if (!p || p.status === undefined) throw new Error('There is no plan for this PC.');
+  const { choices, hardware, developer } = normalInput(input);
+  const answers = { choices, hardware, developer };
+  let r;
+  try { r = await channel.ask('install-start', { answers, plan: JSON.stringify(p), confirmation }); } catch (e) {
+    inst = { state: 'not-started', bridge: true, folder: null, release: rel && rel.name, developer, view: null, result: null, error: e, progress: null, prompt: null, notes: [] };
+    instChanged(true);
+    throw e;
+  }
+  if (!r.ok) {
+    const e = new Error(r.why || 'The installer program didn’t start the installation.');
+    throw e;
+  }
+  const st = await channel.ask('install-state', { since: 0 });
+  inst = { state: 'running', bridge: true, folder: st.folder || r.folder || 'the drive', release: rel && rel.name, developer: !!developer,
+    view: view(m, st.record || r.record), result: null, error: null, progress: null, prompt: null, notes: [], since: 0 };
+  instChanged(true);
+  pollBridge();
+  return installRun();
+}
+
+async function resumeBridgeInstall() {
+  const r = await channel.ask('install-resume');
+  if (!r.ok) throw new Error(r.why || 'The installer program didn’t carry on.');
+  inst.state = 'running';
+  inst.result = null;
+  inst.error = null;
+  inst.since = 0;
+  instChanged(true);
+  pollBridge();
+  return installRun();
+}
+
+// Restart or power off this PC (the end screens' buttons), through the helper.
+export const machineAction = (what) => channel.ask(what);
+
+// Started last: initBridge uses everything above.
+export const ready = BRIDGE ? initBridge() : Promise.resolve();

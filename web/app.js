@@ -49,6 +49,15 @@ function inputOf(q) {
     if (k.startsWith('choice.')) input.choices[k.slice(7)] = v;
     if (k.startsWith('hardware.')) input.hardware[k.slice(9)] = v === 'yes';
   }
+  // In the installer's window (the live session of the installer drive): the session's language and
+  // keyboard are the installer's choices, and the drive is a developer preview whose untried PC
+  // steps its install asks for itself (images spec 004 FR-007a, FR-008).
+  const info = records.bridgeInfo();
+  if (info) {
+    if (info.developer) input.developer = true;
+    const st = info.settings || {};
+    for (const k of ['language', 'keyboard']) if (st[k] && !(k in input.choices)) input.choices[k] = st[k];
+  }
   return input;
 }
 
@@ -135,7 +144,10 @@ async function openSession(route, q) {
   s.hostSetup = records.hostSetup;
   s.param = (k, d) => (q.get(k) === null ? d : q.get(k));
   s.num = (k, d) => (q.get(k) === null || !/^\d+$/.test(q.get(k)) ? d : Number(q.get(k)));
-  s.live = q.get('live') === '1';
+  s.live = q.get('live') === '1' || records.BRIDGE;
+  // Shown by the installer's window: this PC through its channel, no USB devices (spec 006).
+  s.bridge = records.BRIDGE;
+  s.machineAction = records.machineAction;
   return s;
 }
 
@@ -152,6 +164,8 @@ function App() {
   useEffect(() => {
     let alive = true;
     const load = () => {
+      // The window opened while this session's installation runs or waits for a resume: its screens.
+      if (records.BRIDGE && !location.hash && records.installRun()) { location.hash = '#/install'; return; }
       const { route, q, hash } = parse();
       theme(q);
       delete document.documentElement.dataset.ready;
@@ -174,7 +188,7 @@ function App() {
   }, [view]);
 
   // Making a PC's drive needs no device access (spec 005): every browser gets it.
-  if (!('usb' in navigator) && view.route !== 'drive') return html`<${Start} s=${view.s} state="nowebusb" />`;
+  if (!records.BRIDGE && !('usb' in navigator) && view.route !== 'drive') return html`<${Start} s=${view.s} state="nowebusb" />`;
   if (view.error) {
     return html`<${Page} step="start" eyebrow="The installer" title="This page couldn’t be shown">
       <${Admonition} kind="warning" seal="G" label="Error" title="A record couldn’t be read"><p>${String(view.error.message || view.error)}</p><p><strong>Way out:</strong> nothing has happened. <a class="il-link" href="#/start">Start again</a>.</p></${Admonition}>
@@ -190,4 +204,10 @@ function App() {
   return html`<${Screen} key=${location.hash} s=${view.s} state=${view.s.param('state', undefined)} />`;
 }
 
-render(html`<${App} />`, document.getElementById('app'));
+// In the window, the channel's first answers (the release the drive carries, the session's settings)
+// come before the first screen.
+records.ready.then(() => render(html`<${App} />`, document.getElementById('app')), (e) => {
+  console.error(e);
+  document.getElementById('app').textContent = `The installer’s window couldn’t start: ${e && e.message ? e.message : e}`;
+  document.documentElement.dataset.ready = 'error';
+});

@@ -1,0 +1,13 @@
+[
+  {"ready": "start"},
+  {"click": "#go-pc"},
+  {"ready": "reach"},
+  {"click": "#check"},
+  {"ready": "check"},
+  {"click": "#plan"},
+  {"ready": "plan"},
+  {"click": "#confirm"},
+  {"ready": "confirm"},
+  {"tick": "#erase-ack", "optional": true},
+  {"click": "#install"}
+]

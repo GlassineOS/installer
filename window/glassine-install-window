@@ -1,0 +1,183 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The installer's window (specs/006-installer-window): the installer's screens in a GTK window
+with the system's web view (WebKitGTK), and the channel from the screens to the installer
+program. The window has no installer logic: it serves the screens' files, passes the screens'
+requests to the helper (which runs glassine-install) and gives the answers back.
+
+    glassine-install-window [--site DIR] [--helper COMMAND] [--steps FILE] [--title TEXT]
+
+  --site DIR      the installer's screens as `make web-site` makes them (default: the first of
+                  $GLASSINE_INSTALLER_SITE, /run/glassine-drive/data/installer/site,
+                  /usr/share/glassine-installer/site that exists)
+  --helper CMD    the helper, run once per request with the verb as its argument (default
+                  `doas -n /usr/sbin/glassine-install-helper`)
+  --steps FILE    a list of steps to press in the screens by their controls (window/automation.js),
+                  for the installer drive's test (images spec 004 FR-012); each step is reported
+                  on standard output
+
+Only the installer's own pages load, from files here (no network connection is opened, no link
+that leaves them is followed). A second start raises the first window.
+"""
+import argparse
+import json
+import mimetypes
+import os
+import shlex
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("WebKit2", "4.1")
+gi.require_version("JavaScriptCore", "4.1")
+from gi.repository import Gio, GLib, Gtk, JavaScriptCore, WebKit2  # noqa: E402
+
+APP_ID = "org.glassine.Installer"
+SCHEME = "glassine-installer"
+ORIGIN = f"{SCHEME}://app/"
+HERE = os.path.dirname(os.path.realpath(__file__))
+SITES = ["/run/glassine-drive/data/installer/site", "/usr/share/glassine-installer/site"]
+# the requests the screens may make (records/bridge.js): every one goes to the helper; nothing else does
+VERBS = {"hello", "facts", "install-start", "install-state", "install-stop", "install-resume", "restart", "poweroff"}
+TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json",
+         ".wasm": "application/wasm", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".png": "image/png"}
+
+
+def find_site(given):
+    for d in ([given] if given else [os.environ.get("GLASSINE_INSTALLER_SITE", "")] + SITES):
+        if d and os.path.isfile(os.path.join(d, "index.html")):
+            return os.path.realpath(d)
+    sys.exit("glassine-install-window: no installer screens found (--site DIR, or GLASSINE_INSTALLER_SITE)")
+
+
+class Window:
+    def __init__(self, app, site, helper, steps, title):
+        self.site, self.helper, self.steps = site, helper, steps
+        self.win = Gtk.ApplicationWindow(application=app, title=title)
+        self.win.set_default_size(1280, 800)
+        self.win.set_icon_name("system-software-install")
+        ctx = WebKit2.WebContext.new_ephemeral()
+        # no network: a request that isn't the installer's own file goes to a proxy that isn't there
+        try:
+            ctx.set_network_proxy_settings(WebKit2.NetworkProxyMode.CUSTOM, WebKit2.NetworkProxySettings.new("http://127.0.0.1:9", None))
+        except Exception as e:  # an older WebKit: the navigation policy still holds
+            print(f"window: no proxy setting ({e})", flush=True)
+        ctx.register_uri_scheme(SCHEME, self.serve)
+        sm = ctx.get_security_manager()
+        sm.register_uri_scheme_as_secure(SCHEME)
+        sm.register_uri_scheme_as_cors_enabled(SCHEME)
+        ucm = WebKit2.UserContentManager()
+        ucm.register_script_message_handler_with_reply("glassine", None)
+        ucm.connect("script-message-with-reply-received::glassine", self.message)
+        if steps:
+            js = open(os.path.join(HERE, "automation.js"), encoding="utf-8").read() if os.path.exists(os.path.join(HERE, "automation.js")) \
+                else open("/usr/share/glassine-installer/automation.js", encoding="utf-8").read()
+            run = f"window.__glassineSteps = {json.dumps(steps)};\n{js}"
+            ucm.add_script(WebKit2.UserScript.new(run, WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.END, None, None))
+        self.view = WebKit2.WebView(web_context=ctx, user_content_manager=ucm)
+        s = self.view.get_settings()
+        s.set_enable_write_console_messages_to_stdout(True)
+        s.set_enable_developer_extras(False)
+        s.set_enable_page_cache(False)
+        self.view.connect("decide-policy", self.policy)
+        self.view.connect("create", lambda *a: None)
+        self.view.connect("load-failed", self.failed)
+        self.view.connect("context-menu", lambda *a: True)
+        self.win.add(self.view)
+        self.win.show_all()
+        self.view.load_uri(ORIGIN + "index.html")
+
+    # -- the screens' files ------------------------------------------------------------------
+    def serve(self, request):
+        path = request.get_path().lstrip("/") or "index.html"
+        full = os.path.realpath(os.path.join(self.site, path))
+        if not (full == self.site or full.startswith(self.site + os.sep)) or not os.path.isfile(full):
+            body = b"not found"
+            resp = WebKit2.URISchemeResponse.new(Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(body)), len(body))
+            resp.set_status(404, "Not Found")
+            resp.set_content_type("text/plain")
+            request.finish_with_response(resp)
+            return
+        with open(full, "rb") as f:
+            data = f.read()
+        resp = WebKit2.URISchemeResponse.new(Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(data)), len(data))
+        resp.set_status(200, "OK")
+        resp.set_content_type(TYPES.get(os.path.splitext(full)[1].lower()) or mimetypes.guess_type(full)[0] or "application/octet-stream")
+        request.finish_with_response(resp)
+
+    # -- the policy: only the installer's own pages --------------------------------------------
+    def policy(self, view, decision, kind):
+        if kind in (WebKit2.PolicyDecisionType.NAVIGATION_ACTION, WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION):
+            uri = decision.get_navigation_action().get_request().get_uri()
+            if not (uri.startswith(ORIGIN) or uri == "about:blank"):
+                decision.ignore()
+                print(f"window: not followed: {uri}", flush=True)
+                return True
+        return False
+
+    def failed(self, view, event, uri, error):
+        print(f"window: load failed: {uri}: {error.message}", flush=True)
+        return False
+
+    # -- the channel -------------------------------------------------------------------------
+    def message(self, manager, value, reply):
+        try:
+            req = json.loads(value.to_json(0))
+            verb = req.pop("verb")
+        except (ValueError, KeyError, TypeError) as e:
+            return self.answer(value, reply, {"error": "internal", "message": f"a request the window can't read: {e}"})
+        if verb == "log":
+            print(f"window: {str(req.get('line', ''))[:500]}", flush=True)
+            return self.answer(value, reply, {"ok": True})
+        if verb not in VERBS:
+            return self.answer(value, reply, {"error": "refused", "message": f"the window passes on no request {verb!r}"})
+        threading.Thread(target=self.ask_helper, args=(value, reply, verb, req), daemon=True).start()
+        return True
+
+    def ask_helper(self, value, reply, verb, req):
+        try:
+            r = subprocess.run(self.helper + [verb], input=json.dumps(req), capture_output=True, text=True, timeout=300)
+            out = json.loads(r.stdout) if r.stdout.strip() else {"error": "no-helper", "message": (r.stderr or "the helper gave no answer").strip()[-500:]}
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            out = {"error": "no-helper", "message": f"the installer program isn't there: {e}"}
+        GLib.idle_add(self.answer_once, value, reply, out)
+
+    def answer_once(self, value, reply, out):
+        self.answer(value, reply, out)
+        return False  # an idle callback that returns True runs again
+
+    def answer(self, value, reply, out):
+        reply.return_value(JavaScriptCore.Value.new_from_json(value.get_context(), json.dumps(out)))
+        return True
+
+
+class App(Gtk.Application):
+    def __init__(self, args):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.NON_UNIQUE if args.non_unique else Gio.ApplicationFlags.FLAGS_NONE)
+        self.args, self.window = args, None
+
+    def do_activate(self):
+        if self.window:
+            self.window.win.present()
+            return
+        a = self.args
+        steps = json.load(open(a.steps, encoding="utf-8")) if a.steps else None
+        self.window = Window(self, find_site(a.site), shlex.split(a.helper), steps, a.title)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="The installer's screens in a window (specs/006-installer-window).")
+    ap.add_argument("--site")
+    ap.add_argument("--helper", default="doas -n /usr/sbin/glassine-install-helper")
+    ap.add_argument("--steps")
+    ap.add_argument("--title", default="GlassineOS installer")
+    ap.add_argument("--non-unique", action="store_true", help="don't raise an installer window that is already open (tests)")
+    a = ap.parse_args()
+    return App(a).run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -225,7 +225,7 @@ export function LiveInstall({ s }) {
         eyebrow=${r.state === 'stopping' ? 'Install · stopping at the next safe point' : `Install · step ${i + 1} of ${n}`}
         title=${views[i] ? titleOf(views[i]) : 'Installing'}
         lead=${views[i] && views[i].ponr ? 'This is the point of no return. After this step, the installation can only be finished or undone by the installer.' : 'The installer follows the plan you confirmed, one step after another.'}>
-      ${r.prompt ? html`<${Prompt} rs=${rs} p=${r.prompt} />` : html`<${Admonition} label="While it runs"><p>Keep ${the} connected and this page open. If the connection is lost anyway, open the installer again and carry on: it resumes from the record in ${r.folder}.</p></${Admonition}>`}
+      ${r.prompt ? html`<${Prompt} rs=${rs} p=${r.prompt} />` : r.bridge ? html`<${Admonition} label="While it runs" id="while-it-runs"><p>Keep the PC plugged in and the USB stick in. Closing this window doesn’t stop the installation: open it again and it shows where it is. If the PC loses power, start it from the stick again: the installer carries on from the record in ${r.folder}.</p></${Admonition}>` : html`<${Admonition} label="While it runs"><p>Keep ${the} connected and this page open. If the connection is lost anyway, open the installer again and carry on: it resumes from the record in ${r.folder}.</p></${Admonition}>`}
       <${RunSteps} rs=${rs} view=${v} now=${now} progress=${r.progress} />
       <${Notes} notes=${r.notes} />
       <${Actions} next=${views[i + 1] ? `Step ${i + 2}: ${titleOf(views[i + 1])}.` : 'The restart into GlassineOS.'}
@@ -267,6 +267,8 @@ export function LiveInstall({ s }) {
       <ul class="ins-stack ins-small">${r.result.went_on_past.map((w) => html`<li>${(views[idx(w.step)] && titleOf(views[idx(w.step)])) || w.step}: ${w.why || 'it wrote nothing'}</li>`)}</ul></${Admonition}>` : null}
     <${RunSteps} rs=${rs} view=${v} now=${null} stopped />
     <${Actions} next="GlassineOS’s first start, on the device." out=${`Keep the backup in ${r.folder}: with it ${the} can be repaired, or the installation undone.`}
-      buttons=${[{ label: 'Close the installer', href: '#/start', primary: true, id: 'close' }]} />
+      buttons=${r.bridge
+        ? [{ label: 'Restart this PC', onClick: () => s.machineAction('restart'), primary: true, id: 'restart-pc' }, { label: 'Power it off', onClick: () => s.machineAction('poweroff'), id: 'poweroff-pc' }]
+        : [{ label: 'Close the installer', href: '#/start', primary: true, id: 'close' }]} />
   </${Page}>`;
 }

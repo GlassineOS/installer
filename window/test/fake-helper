@@ -1,0 +1,28 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""A stand-in for glassine-install-helper for trying the window on a development machine: hello
+and facts from the installer's own test records (core/tests/fixtures), nothing that writes.
+    glassine-install-window --helper 'python3 window/test/fake-helper' --site target/web-site"""
+import json
+import os
+import sys
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+FACTS = os.environ.get("FAKE_FACTS", "pc-windows")
+
+
+def main():
+    verb = sys.argv[1]
+    sys.stdin.read()
+    if verb == "hello":
+        rel = open(os.path.join(ROOT, "core/tests/fixtures/releases/base-8gib.json")).read()
+        out = {"channel": 1, "developer": True, "settings": {"language": "de", "keyboard": "de"},
+               "release": {"name": "fake-release", "manifest": rel}, "previous": None}
+    elif verb == "facts":
+        out = {"facts": open(os.path.join(ROOT, f"core/tests/fixtures/facts/{FACTS}.json")).read()}
+    else:
+        out = {"error": "refused", "message": f"the fake helper does not {verb}"}
+    print(json.dumps(out))
+
+
+main()
