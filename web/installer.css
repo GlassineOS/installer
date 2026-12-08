@@ -146,8 +146,9 @@ html, body { margin: 0; }
 .il-btn.ins-primary { background: var(--accent); color: var(--on-accent); }
 .il-btn.ins-primary[aria-disabled="true"], .il-btn.ins-primary:disabled { background: var(--paper); color: var(--ink-soft); box-shadow: inset 0 0 0 1.5px var(--rule); cursor: not-allowed; }
 .ins-actions { display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-5); border-top: var(--v-title-rule); }
-.ins-next { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); font-size: calc(var(--v-body) - 1px); }
-.ins-next dt { margin: 0; }
+.ins-next { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); align-items: baseline; font-size: calc(var(--v-body) - 1px); }
+/* the label (small, other face, own line height) sits on the first baseline of its text, at every size */
+.ins-next dt { margin: 0; line-height: 1; }
 .ins-next dd { margin: 0; }
 .ins-buttons { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
 .ins-buttons .ins-push { margin-left: auto; }

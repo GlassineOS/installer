@@ -82,6 +82,7 @@ class Window:
         s.set_enable_write_console_messages_to_stdout(True)
         s.set_enable_developer_extras(False)
         s.set_enable_page_cache(False)
+        self.follow_interface_size()
         self.view.connect("decide-policy", self.policy)
         self.view.connect("create", lambda *a: None)
         self.view.connect("load-failed", self.failed)
@@ -89,6 +90,48 @@ class Window:
         self.win.add(self.view)
         self.win.show_all()
         self.view.load_uri(ORIGIN + "index.html")
+
+    # -- the interface size (GlassineOS/shell spec 012 FR-031) -------------------------------
+    # The session gives a whole-scale-only app (GTK3, WebKit) the whole scale N nearest an
+    # output's factor f, and the page would draw at N device pixels per CSS pixel. A CSS pixel
+    # is a design pixel, f device pixels: the page's zoom is the remainder f / N, so it follows
+    # the interface size and is not scaled twice. f is the main output's line of the session's
+    # $XDG_RUNTIME_DIR/glassine/output-scale (glassine-swayd replaces it whole when a factor
+    # changes); without it the remainder the session put in GDK_DPI_SCALE; else 1.
+    def remainder(self):
+        n = max(1, self.win.get_scale_factor())
+        try:
+            with open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""), "glassine", "output-scale"), encoding="utf-8") as f:
+                f_main = float(f.readline().split()[0])
+            if f_main > 0:
+                return f_main / n
+        except (OSError, ValueError, IndexError):
+            pass
+        try:
+            r = float(os.environ.get("GDK_DPI_SCALE", ""))
+            if 0.25 <= r <= 4:
+                return r
+        except ValueError:
+            pass
+        return 1.0
+
+    def apply_zoom(self, *_):
+        z = self.remainder()
+        if abs(self.view.get_zoom_level() - z) > 1e-4:
+            self.view.set_zoom_level(z)
+            print(f"window: zoom {z:.4f} (scale {self.win.get_scale_factor()})", flush=True)
+        return False
+
+    def follow_interface_size(self):
+        self.apply_zoom()
+        self.win.connect("notify::scale-factor", self.apply_zoom)
+        self.win.connect("map", self.apply_zoom)
+        d = os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""), "glassine")
+        try:
+            self.mon = Gio.File.new_for_path(d).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+            self.mon.connect("changed", lambda m, f, o, ev: f.get_basename() == "output-scale" and GLib.idle_add(self.apply_zoom))
+        except GLib.Error:
+            self.mon = None
 
     # -- the screens' files ------------------------------------------------------------------
     def serve(self, request):
