@@ -36,6 +36,11 @@
       "default": true
     },
     {
+      "choice": "erase-disk",
+      "value": "no",
+      "default": true
+    },
+    {
       "choice": "backup",
       "value": "full",
       "default": true

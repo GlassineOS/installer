@@ -61,6 +61,15 @@ untried = "not run on a real PC yet"
 
 # ---- what it may write ------------------------------------------------------
 
+# Erasing the whole target disk (001 FR-012a): every partition of it goes, the
+# EFI system partition and what the installer doesn't recognise included. Only
+# where the person chose it, never by default.
+[[partitions]]
+select = { role = "disk-partition" }
+class = "remove"
+destroys = true
+when = { choice = "erase-disk", equals = "erase" }
+
 # The EFI system partition is shared by every system: never removed with one.
 [[partitions]]
 select = { role = "esp" }
@@ -181,6 +190,14 @@ source = "fixed"
 options = [{ id = "en-us" }, { id = "en-gb" }, { id = "de" }, { id = "fr" }, { id = "es" }]
 default = "en-us"
 
+# Besides the systems' own choices: erase the whole target disk. Nothing is
+# erased unless the person picks it; the plan then lists everything the disk holds.
+[[choices]]
+id = "erase-disk"
+source = "fixed"
+options = [{ id = "no" }, { id = "erase" }]
+default = "no"
+
 [[jobs]]
 id = "install"
 states = ["stock", "prepared"]
@@ -221,7 +238,7 @@ id = "create-partitions"
 job = "install"
 kind = "create-partitions"
 mode = "local"
-after = ["back-up", "remove-system"]
+after = ["back-up", "remove-system", "erase-disk"]
 # Sizes (installer 002 FR-014a, FR-019a; boot 010 FR-029):
 # - glassine-boot: 2 GiB, refused when the release's kernel needs more there
 #   (its least is the boot partition's rule of 002 FR-019a: three kernel sets,
@@ -299,6 +316,22 @@ point_of_no_return = false
 safe_stop = true
 untried = "not run on a real PC yet"
 
+[[steps]]
+id = "erase-disk"
+job = "install"
+kind = "remove-partitions"
+mode = "local"
+after = ["back-up"]
+when = [{ choice = "erase-disk", equals = "erase" }]
+removes = ["role:disk-partition"]
+writes = ["role:partition-table"]
+done = [{ key = "installer.step.erase-disk", present = true, mode = "installer" }]
+escape.failure = { leaves = "installer-can-undo", way_out = { step = "back-up" } }
+escape.interruption = { leaves = "installer-can-finish", way_out = { step = "create-partitions" } }
+point_of_no_return = true
+safe_stop = false
+untried = "not run on a real PC yet"
+
 [texts]
 name = "PC"
 
@@ -308,12 +341,15 @@ local = "Start the PC from the USB stick with the installer: switch it on and ch
 [texts.choices]
 target-disk = "The disk GlassineOS goes on. It uses the free space there, at least 26 GiB."
 systems = "What happens to this operating system."
+erase-disk = "Erase the whole disk. Without it, GlassineOS goes in the free space, or in the place of a system you chose to replace."
 language = "The language GlassineOS starts in."
 keyboard = "The layout of the keyboard: GlassineOS starts with it, on its console too."
 
 [texts.options]
 "systems.keep" = "Keep it. It still starts; pick it in the firmware's boot menu."
 "systems.replace" = "Replace it. Everything on it, your files included, is deleted."
+"erase-disk.no" = "Don't erase the disk."
+"erase-disk.erase" = "ERASE THE WHOLE DISK. Every partition on it and everything on them, your files and every system installed there included, is deleted for good."
 "language.en-us" = "English (US)"
 "language.en-gb" = "English (UK)"
 "language.de" = "Deutsch"
@@ -328,6 +364,7 @@ keyboard = "The layout of the keyboard: GlassineOS starts with it, on its consol
 [texts.steps]
 back-up = "Back up every disk GlassineOS changes, whole, and the firmware's boot entries, then check the backup by reading it back."
 remove-system = "Delete the operating system you chose to replace."
+erase-disk = "Delete every partition on the disk you chose to erase, and make a new partition table for GlassineOS alone."
 create-partitions = "Make GlassineOS's partitions in the free space: its boot partition, its system and the partition for your files."
 write-base = "Put GlassineOS on its new partition."
 write-boot = "Put the GlassineOS kernel and boot loader on its boot partition, with the language and keyboard you chose."

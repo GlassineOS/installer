@@ -1,0 +1,123 @@
+{
+  "report_format": 1,
+  "mode": "local",
+  "runs_on": {
+    "platform": "glassine-live",
+    "connections": [
+      "local"
+    ]
+  },
+  "machine": {
+    "usb": null,
+    "fastboot": null,
+    "android": null,
+    "disks": [
+      {
+        "kind": "nvme",
+        "size": 549755813888,
+        "removable": false,
+        "table": "gpt",
+        "partitions": [
+          {
+            "name": null,
+            "size": 536870912,
+            "role": "esp",
+            "filesystem": "vfat"
+          },
+          {
+            "name": null,
+            "size": 549216845824,
+            "role": null,
+            "filesystem": "crypto_LUKS"
+          }
+        ],
+        "free": 0
+      },
+      {
+        "kind": "usb",
+        "size": 34359738368,
+        "removable": true,
+        "table": "gpt",
+        "partitions": [
+          {
+            "name": null,
+            "size": 34359738368,
+            "role": null,
+            "filesystem": "vfat"
+          }
+        ],
+        "free": 0
+      }
+    ],
+    "firmware": {
+      "kind": "uefi",
+      "secure_boot": "off",
+      "boot_entries": 1
+    },
+    "cpu": {
+      "arch": "x86-64",
+      "vendor": "GenuineIntel"
+    },
+    "board": {
+      "vendor": "Example Computers",
+      "product": "Example 13"
+    },
+    "systems": []
+  },
+  "recognition": {
+    "result": "match",
+    "device": "uefi-pc",
+    "name": "PC",
+    "state": "stock",
+    "candidates": [],
+    "needs_modes": [],
+    "signals": []
+  },
+  "supported": false,
+  "reasons": [
+    "disk 0 is too small: GlassineOS needs 26.0 GiB there and it has 0 B free; it lacks 26.0 GiB (27917287424 bytes)"
+  ],
+  "notes": [],
+  "capabilities": [
+    {
+      "id": "start-kernel",
+      "status": "have",
+      "with": null,
+      "tried": false
+    },
+    {
+      "id": "recovery",
+      "status": "lack",
+      "with": null,
+      "tried": false
+    },
+    {
+      "id": "choose-at-start",
+      "status": "have",
+      "with": null,
+      "tried": false
+    }
+  ],
+  "plan": {
+    "status": "refused",
+    "keeps": [],
+    "backs_up": [
+      "disk 0 (whole disk)"
+    ],
+    "replaces": [
+      "partition table"
+    ],
+    "creates": [
+      "disk 0 free space",
+      "glassine-boot",
+      "glassine-system",
+      "glassine-userdata"
+    ],
+    "loses_files": [],
+    "untouched_partitions": 1,
+    "imaged_partitions": 2,
+    "backup_off": false,
+    "space_at_least": 69632,
+    "space_exact": false
+  }
+}

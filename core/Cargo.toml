@@ -15,6 +15,9 @@ toml = { version = "0.9", default-features = false, features = ["parse", "serde"
 sha2 = { version = "0.10", default-features = false }
 sha1 = { version = "0.10", default-features = false }
 regex-lite = "0.1"
+# btrfs's compressed extents, read only: zlib and zstd (both pure Rust).
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+ruzstd = { version = "0.8", default-features = false, features = ["std"] }
 # Decodes an LZ4 splash whole, as the loader does (decoding only; MIT).
 lz4_flex = { version = "0.11", default-features = false, features = ["safe-decode"] }
 

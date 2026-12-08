@@ -1404,6 +1404,7 @@
                   "esp",
                   "os",
                   "free-space",
+                  "disk-partition",
                   "disk"
                 ],
                 "type": "string"
@@ -4014,6 +4015,10 @@
       {
         "doc": "unpartitioned space on the target disk",
         "id": "free-space"
+      },
+      {
+        "doc": "every partition of the target disk, whatever it holds",
+        "id": "disk-partition"
       },
       {
         "doc": "a whole disk the job writes to, as one object: its partition table and every partition",

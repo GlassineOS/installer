@@ -10,6 +10,7 @@ Choices:
   systems.1 = keep (default)
   language = en-us (default)
   keyboard = en-us (default)
+  erase-disk = no (default)
   backup = full (default)
   backup-to = installer-media (default)
 
