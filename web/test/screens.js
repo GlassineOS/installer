@@ -183,6 +183,8 @@ async function main() {
 
   await test('Next and Way out: each label sits on the first baseline of its text, at every size and voice', async () => {
     const o = await open();
+    await o.page.goto(base, { waitUntil: 'load' });
+    await ready(o.page);
     for (const [w, h] of [[1280, 1000], [960, 700], [1920, 1280]]) {
       await o.page.setViewport({ width: w, height: h });
       for (const theme of ['white-paper', 'editorial', 'stationery']) {
