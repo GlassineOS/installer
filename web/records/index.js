@@ -119,6 +119,7 @@ export const GOLDEN_PLANS = {
   'pc-windows-hibernated-keep': { machine: 'pc-windows-hibernated', input: { developer: true } },
   'pc-windows-hibernated-replace': { machine: 'pc-windows-hibernated', input: { choices: { 'systems.1': 'replace' }, developer: true } },
   'noteair-release-too-big': { machine: 'noteair-stock-fastboot', input: { hardware: { 'emergency-cable': true }, developer: true, release: 'base-8gib' } },
+  'pc-arkane-erase': { machine: 'pc-arkane', input: { choices: { 'erase-disk': 'erase' }, developer: true } },
   'noteair-developer': { machine: 'noteair-stock-fastboot', input: { developer: true } },
   'noteair-developer-cable-yes': { machine: 'noteair-stock-fastboot', input: { hardware: { 'emergency-cable': true }, developer: true } },
 };
@@ -128,6 +129,7 @@ export const REPORTS = [
   'noteair-stock-fastboot', 'noteair-stock-adb', 'noteair-prepared-fastboot', 'noteair-conflict-fastboot',
   'unknown-fastboot', 'pc-windows', 'pc-windows-other-model', 'pc-two-disks', 'noteair-recorded-glassine-fastboot',
   'pc-small-disk', 'pc-secure-boot-on', 'pc-secure-boot-unknown', 'pc-windows-hibernated',
+  'pc-arkane', 'pc-luks', 'pc-unknown',
 ];
 
 const cache = new Map();

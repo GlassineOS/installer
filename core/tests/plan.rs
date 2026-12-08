@@ -779,3 +779,11 @@ fn the_installer_drive_is_never_erased() {
         p.reasons
     );
 }
+
+/// The plan of an erased disk, as the screens show it (a golden file the web tests render).
+#[test]
+fn the_erase_plan_golden() {
+    let p = run("pc-arkane-erase", "pc-arkane", input(&[("erase-disk", "erase")], &[], true));
+    assert_eq!(p.status, Status::Ready);
+    assert!(p.erase.is_some());
+}
