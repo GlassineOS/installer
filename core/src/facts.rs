@@ -144,6 +144,10 @@ pub struct Partition {
     pub guid: Option<String>,
     #[serde(default)]
     pub fs: Option<Filesystem>,
+    /// The boot entries of an EFI system partition on the same disk that
+    /// start from this partition (titles), where their IDs name it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub boots: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -162,6 +166,10 @@ pub struct Filesystem {
     /// (hibernation or Fast Startup), `dirty`, `log-not-clean`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unclean: Option<String>,
+    /// The operating system read from it (its `os-release`), where the file
+    /// system's layout allowed reading one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub os: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -193,6 +201,10 @@ pub struct BootEntry {
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
+    /// The disk whose partition the entry starts from, where inspecting
+    /// could tell (by the entry's partition ID).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

@@ -8,7 +8,8 @@
 use crate::efivar;
 use crate::facts::{BootEntry, Disk, Filesystem, Firmware, Partition, SystemFound};
 use crate::fsprobe::{self, Probed};
-use crate::table::{self, ESP_TYPE, Entry, Kind, ReadAt, Table};
+use crate::osid;
+use crate::table::{self, ESP_TYPE, Entry, Kind, ReadAt, Table, Window};
 
 /// A disk's layout as parsed: its table, and what is on each partition. A
 /// disk without a table may hold one file system on the whole disk; it then
@@ -18,16 +19,72 @@ pub struct Layout {
     pub table: Table,
     pub filesystems: Vec<Option<Probed>>,
     pub whole: Option<Probed>,
+    /// The operating system read from each partition's file system, where
+    /// the layout allowed it ([`osid::btrfs_os`]).
+    pub os: Vec<Option<String>>,
+    /// Per partition: the titles of the boot entries on the disk's EFI system
+    /// partitions that name it (by unique partition ID or file system ID).
+    pub boots: Vec<Vec<String>>,
 }
 
 pub fn layout(r: &mut dyn ReadAt, size: u64, sector: u64) -> Result<Layout, String> {
     let mut t = table::read(r, size, sector)?;
-    let filesystems = t.entries.iter().map(|e| fsprobe::probe(r, e.start, e.size)).collect();
+    let filesystems: Vec<Option<Probed>> = t.entries.iter().map(|e| fsprobe::probe(r, e.start, e.size)).collect();
     let whole = if t.kind == Kind::None { fsprobe::probe(r, 0, size) } else { None };
     if whole.is_some() {
         t.free.clear();
     }
-    Ok(Layout { table: t, filesystems, whole })
+    let mut os = Vec::new();
+    for (e, p) in t.entries.iter().zip(&filesystems) {
+        let found = match p.as_ref().map(|p| p.kind.as_str()) {
+            Some("btrfs") => osid::btrfs_os(&mut Window {
+                disk: r,
+                start: e.start,
+                size: e.size,
+            })
+            .map(|o| o.name),
+            _ => None,
+        };
+        os.push(found);
+    }
+    // What the EFI system partitions' boot entries say they start.
+    let mut evidence = Vec::new();
+    for (e, p) in t.entries.iter().zip(&filesystems) {
+        let esp = e.type_id.eq_ignore_ascii_case(ESP_TYPE) || e.type_id == "0xef";
+        if esp && p.as_ref().is_some_and(|p| p.kind == "vfat") {
+            evidence.extend(osid::esp_evidence(&mut Window {
+                disk: r,
+                start: e.start,
+                size: e.size,
+            }));
+        }
+    }
+    let boots = t
+        .entries
+        .iter()
+        .zip(&filesystems)
+        .map(|(e, p)| {
+            let mine: Vec<String> = [e.guid.clone(), p.as_ref().and_then(|p| p.uuid.clone())]
+                .into_iter()
+                .flatten()
+                .map(|x| x.to_ascii_lowercase())
+                .collect();
+            let mut titles: Vec<String> = Vec::new();
+            for ev in &evidence {
+                if ev.ids.iter().any(|i| mine.contains(i)) && !titles.contains(&ev.title) {
+                    titles.push(ev.title.clone());
+                }
+            }
+            titles
+        })
+        .collect();
+    Ok(Layout {
+        table: t,
+        filesystems,
+        whole,
+        os,
+        boots,
+    })
 }
 
 /// What the reader knows of a disk besides its contents.
@@ -41,11 +98,12 @@ pub struct DiskInfo {
 }
 
 pub fn disk(index: u32, info: &DiskInfo, l: Option<&Layout>) -> Disk {
-    let fs = |p: &Option<Probed>| {
+    let fs = |p: &Option<Probed>, os: Option<&String>| {
         p.as_ref().map(|p| Filesystem {
             kind: p.kind.clone(),
             used: p.used,
             unclean: p.unclean.clone(),
+            os: os.cloned(),
             ..Default::default()
         })
     };
@@ -69,13 +127,15 @@ pub fn disk(index: u32, info: &DiskInfo, l: Option<&Layout>) -> Disk {
         .entries
         .iter()
         .zip(&l.filesystems)
-        .map(|(e, p)| Partition {
+        .enumerate()
+        .map(|(i, (e, p))| Partition {
             index: e.index,
             name: e.name.clone(),
             start: Some(e.start),
             size: e.size,
             type_guid: Some(e.type_id.clone()),
-            fs: fs(p),
+            fs: fs(p, l.os.get(i).and_then(|o| o.as_ref())),
+            boots: l.boots.get(i).cloned().unwrap_or_default(),
             ..Default::default()
         })
         .collect();
@@ -84,7 +144,7 @@ pub fn disk(index: u32, info: &DiskInfo, l: Option<&Layout>) -> Disk {
             index: 0,
             start: Some(0),
             size: info.size,
-            fs: fs(&l.whole),
+            fs: fs(&l.whole, None),
             ..Default::default()
         });
     }
@@ -126,6 +186,10 @@ pub fn system_kind(p: &Partition) -> Option<&'static str> {
         return None;
     }
     let fs = p.fs.as_ref().map(|f| f.kind.as_str()).unwrap_or_default();
+    // Read from its file system, or named by a boot entry on the disk's ESP.
+    if p.fs.as_ref().is_some_and(|f| f.os.is_some()) || (fs == "crypto_LUKS" && !p.boots.is_empty()) {
+        return Some("linux");
+    }
     if WINDOWS.contains(&t.as_str()) || matches!(t.as_str(), "0x27" | "0x42") || fs == "ntfs" {
         return Some("windows");
     }
@@ -141,14 +205,32 @@ pub fn system_kind(p: &Partition) -> Option<&'static str> {
     None
 }
 
+/// What is known of a system's name from one of its partitions, and how
+/// good the evidence is (lower is better): the `os-release` read, a boot
+/// entry's title, or only that it is encrypted.
+fn name_of(p: &Partition) -> Option<(u8, String)> {
+    if let Some(os) = p.fs.as_ref().and_then(|f| f.os.clone()) {
+        return Some((0, os));
+    }
+    if let Some(t) = p.boots.first() {
+        return Some((1, t.clone()));
+    }
+    (p.fs.as_ref().is_some_and(|f| f.kind == "crypto_LUKS")).then(|| (2, ENCRYPTED.to_string()))
+}
+
+/// The name a system gets when all that is known is that its partition is encrypted.
+pub const ENCRYPTED: &str = "an encrypted volume, contents unknown";
+
 /// The operating systems on the disks: one per kind and disk, holding the
 /// partitions of that kind. The installer's own disk holds none (it is the
 /// installer, not a system to keep or replace).
 pub fn systems(disks: &[Disk], installer_disk: Option<u32>) -> Vec<SystemFound> {
     let mut out: Vec<SystemFound> = Vec::new();
+    let mut ranks: std::collections::BTreeMap<(u32, &str), u8> = Default::default();
     for d in disks.iter().filter(|d| Some(d.index) != installer_disk) {
         for p in &d.partitions {
             let Some(kind) = system_kind(p) else { continue };
+            let n = name_of(p);
             match out.iter_mut().find(|s| s.disk == d.index && s.kind == kind) {
                 Some(s) => s.partitions.push(p.index),
                 None => out.push(SystemFound {
@@ -157,6 +239,14 @@ pub fn systems(disks: &[Disk], installer_disk: Option<u32>) -> Vec<SystemFound> 
                     partitions: vec![p.index],
                     name: None,
                 }),
+            }
+            // The best name among the system's partitions.
+            if let Some((rank, name)) = n {
+                let s = out.iter_mut().find(|s| s.disk == d.index && s.kind == kind).unwrap();
+                if ranks.get(&(d.index, kind)).is_none_or(|r| rank < *r) {
+                    ranks.insert((d.index, kind), rank);
+                    s.name = Some(name);
+                }
             }
         }
     }
@@ -242,6 +332,7 @@ pub fn firmware(uefi: bool, v: &EfiVars) -> (Firmware, Vec<efivar::LoadOption>) 
             label: Some(o.label.clone()),
             path: o.file.clone(),
             active: Some(o.active),
+            disk: None,
         });
         options.push(o);
     }

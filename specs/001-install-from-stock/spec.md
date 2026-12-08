@@ -267,6 +267,30 @@ texts the description provides.
   keyboard layout (and the location), with the installer's two answers already selected:
   one tap confirms them, and the person can change them there. An id the description doesn't
   offer is refused at the plan, like any choice.
+- **FR-012e**: On a PC the check recognises the systems on the disks by what can be read
+  without mounting, read-only, and names each one. A system is a partition holding a known
+  kind of system (Windows, macOS, Linux), by its partition type or file system; a btrfs file
+  system whose system lives in a subvolume (the default subvolume, `@`, `root`, openSUSE's
+  snapshots, Arkane Linux's arkdep deployments, GlassineOS's bases) is read for its
+  `os-release`, which names it, and for the layout alone where that can't be read
+  (arkdep: "Arkane Linux"). The boot entries on the disk's EFI system partitions
+  (systemd-boot's `loader/entries`, GRUB's configuration) are evidence too: an entry names the
+  partition it starts by unique partition ID or file system ID, and gives it its title. An
+  encrypted (LUKS) volume is shown as "an encrypted volume, contents unknown"; it is a
+  system the plan can replace only where a boot entry names it (or where its partition type
+  says Linux), otherwise the person can still erase the whole disk (FR-012f). A system the
+  check can't read is never assumed absent: the plan says what it doesn't know. The check
+  names a refused disk's systems and the ways to make room.
+- **FR-012f**: The person can choose, for the disk GlassineOS goes on, to erase it whole, with
+  or without a recognised system on it. It is a choice of its own, never preselected, and
+  the plan then makes a new partition table holding only GlassineOS's partitions (its boot
+  partition is the disk's EFI system partition). The plan lists every partition that is
+  lost, each with its size and what the installer knows of it (the system's name, "an
+  encrypted volume, contents unknown", its file system, "unknown data"), recognised or not,
+  and the firmware boot entries that start from the disk (they stay in the firmware's list
+  and start nothing). It goes through the confirmation like every plan, with words that
+  state the loss, and it is refused for the disk the installer runs from. The backup (FR-009)
+  holds the disk first; nothing is written before the confirmation.
 - **FR-013**: The installation is complete only when the device has booted the first
   deployment and it has been accepted (boot 001). Until then, the installer shows the
   installation as unfinished.

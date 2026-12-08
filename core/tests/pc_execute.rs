@@ -833,6 +833,26 @@ fn a_replaced_windows_gives_its_space_and_the_esp_stays() {
     assert_eq!(names, ["EFI system partition", "glassine-boot", "glassine-system", "glassine-userdata"]);
 }
 
+/// 001 FR-012f: erasing the whole disk leaves a new table of GlassineOS's
+/// partitions alone: the old ESP and every other partition are gone, and
+/// GlassineOS's boot partition starts where the first partition was.
+#[test]
+fn an_erased_disk_holds_only_glassineos() {
+    let mut m = windows_machine();
+    let c = case(&mut m, &[("erase-disk", "erase"), ("backup", "off")]);
+    assert!(c.plan.contains("\"erase\": {"), "{}", c.plan);
+    let mut rec = record(&c);
+    let mut e = Edge::default();
+    let r = go(&c, &mut rec, &mut m, &mut e);
+    assert!(matches!(r, Ok(Outcome::WaitingForAcceptance { .. })), "{r:?}");
+    let i = installed(&m, &c);
+    let mut d = m.disks[0].clone();
+    let t = table::read(&mut d, DISK, 512).unwrap();
+    let names: Vec<_> = t.entries.iter().map(|e| e.name.clone().unwrap_or_default()).collect();
+    assert_eq!(names, ["glassine-boot", "glassine-system", "glassine-userdata"]);
+    assert_eq!(i.boot.0, MIB);
+}
+
 /// Runs a whole install once, for the reference state.
 fn reference(machine: fn() -> Sim, choices: &[(&str, &str)]) -> (Case, Sim) {
     let mut m = machine();

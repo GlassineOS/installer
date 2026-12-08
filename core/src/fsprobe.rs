@@ -24,6 +24,10 @@ pub struct Probed {
     /// How an NTFS volume was left when it wasn't shut down fully
     /// (`hibernated`, `dirty`, `log-not-clean`: [`crate::used::ntfs_state`]).
     pub unclean: Option<String>,
+    /// The file system's UUID (LUKS: the volume's), where its superblock has one.
+    pub uuid: Option<String>,
+    /// Its label, where it has one.
+    pub label: Option<String>,
 }
 
 fn probed(kind: &str, used: Option<u64>) -> Option<Probed> {
@@ -31,6 +35,8 @@ fn probed(kind: &str, used: Option<u64>) -> Option<Probed> {
         kind: kind.into(),
         used,
         unclean: None,
+        uuid: None,
+        label: None,
     })
 }
 
@@ -48,7 +54,13 @@ fn probe_window(w: &mut Window) -> Result<Option<Probed>, String> {
     }
     let head = read_vec(w, 0, 4096)?;
     if &head[0..6] == b"LUKS\xba\xbe" {
-        return Ok(probed("crypto_LUKS", None));
+        let mut p = probed("crypto_LUKS", None);
+        if let Some(p) = p.as_mut() {
+            let raw = &head[0xa8..0xa8 + 40];
+            let t = String::from_utf8_lossy(&raw[..raw.iter().position(|b| *b == 0).unwrap_or(40)]).to_ascii_lowercase();
+            p.uuid = Some(t).filter(|t| t.len() == 36);
+        }
+        return Ok(p);
     }
     if &head[0..4] == b"XFSB" {
         return Ok(probed("xfs", xfs_used(&head)));
@@ -74,7 +86,13 @@ fn probe_window(w: &mut Window) -> Result<Option<Probed>, String> {
         let sb = read_vec(w, 0x10000, 4096)?;
         if &sb[0x40..0x48] == b"_BHRfS_M" {
             let (total, used) = (le64(&sb, 0x70), le64(&sb, 0x78));
-            return Ok(probed("btrfs", (used <= total).then_some(used)));
+            let mut p = probed("btrfs", (used <= total).then_some(used));
+            if let Some(p) = p.as_mut() {
+                p.uuid = Some(crate::btrfs::uuid_text(&sb[0x20..0x30]));
+                let l = &sb[299..299 + 256];
+                p.label = Some(String::from_utf8_lossy(&l[..l.iter().position(|b| *b == 0).unwrap_or(256)]).to_string()).filter(|l| !l.is_empty());
+            }
+            return Ok(p);
         }
     }
     if let Some(f) = fat(w, &head)? {
@@ -102,10 +120,14 @@ fn ext(sb: &[u8]) -> Probed {
         }
         (free <= blocks).then(|| (blocks - free) * bs)
     });
+    let l = &sb[0x78..0x88];
+    let label = String::from_utf8_lossy(&l[..l.iter().position(|b| *b == 0).unwrap_or(16)]).to_string();
     Probed {
         kind: kind.into(),
         used: used.flatten(),
         unclean: None,
+        uuid: Some(crate::btrfs::uuid_text(&sb[0x68..0x78])).filter(|u| u != "00000000-0000-0000-0000-000000000000"),
+        label: Some(label).filter(|l| !l.is_empty()),
     }
 }
 

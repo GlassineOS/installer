@@ -12,6 +12,7 @@
 
 pub mod artifacts;
 pub mod boot_patch;
+pub mod btrfs;
 pub mod derive;
 pub mod efivar;
 pub mod emergency_read;
@@ -19,6 +20,7 @@ pub mod execute;
 pub mod facts;
 pub mod fastboot;
 pub mod fat;
+pub mod fatread;
 pub mod firehose;
 pub mod format1;
 pub mod fsprobe;
@@ -29,6 +31,7 @@ pub mod host_setup;
 pub mod inspect;
 pub mod lock;
 pub mod ops;
+pub mod osid;
 pub mod pc_boot;
 pub mod pc_execute;
 pub mod pc_image;

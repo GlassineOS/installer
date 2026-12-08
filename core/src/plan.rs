@@ -88,10 +88,70 @@ pub struct Plan {
     /// What the person should know that doesn't refuse the plan (an unknown
     /// Secure Boot state, for example).
     pub notes: Vec<String>,
+    /// What the choice to erase the whole target disk takes with it; only
+    /// where that choice is made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub erase: Option<ErasePlan>,
+}
+
+/// Everything an erased disk loses, as inspecting knows it (001 FR-012a).
+#[derive(Debug, Clone, Serialize)]
+pub struct ErasePlan {
+    pub disk: u32,
+    /// The disk's size and, where known, what it is.
+    pub disk_size: u64,
+    pub model: Option<String>,
+    pub partitions: Vec<LostPartition>,
+    /// Firmware boot entries that start from this disk: they stay in the
+    /// firmware's list, but what they start is gone.
+    pub boot_entries: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LostPartition {
+    pub index: u32,
+    pub size: u64,
+    /// What the installer knows of it, in words: the system it holds, an
+    /// encrypted volume whose contents it can't know, its file system, or
+    /// that it has nothing it can tell.
+    pub what: String,
+    /// The partition's name in the table, where it has one.
+    pub name: Option<String>,
+}
+
+/// Said of a partition the installer can tell nothing about.
+pub const UNKNOWN_DATA: &str = "unknown data";
+
+/// What the installer knows of a partition, in words.
+pub fn describe_partition(p: &crate::facts::Partition) -> String {
+    let t = p.type_guid.as_deref().unwrap_or_default().to_ascii_lowercase();
+    let kind = p.fs.as_ref().map(|f| f.kind.as_str());
+    if let Some(os) = p.fs.as_ref().and_then(|f| f.os.as_ref()) {
+        return format!("{os} ({})", kind.unwrap_or("file system"));
+    }
+    if t == crate::table::ESP_TYPE || t == "0xef" {
+        return "EFI system partition (the boot files of the systems on this disk)".into();
+    }
+    match kind {
+        Some("crypto_LUKS") => match p.boots.first() {
+            Some(b) => format!("{b}, on an encrypted volume (LUKS)"),
+            None => format!("{} (LUKS)", crate::pcfacts::ENCRYPTED),
+        },
+        Some("swap") => "swap space".into(),
+        Some(k) => match p.boots.first() {
+            Some(b) => format!("{b} ({k} file system)"),
+            None => format!("{k} file system"),
+        },
+        None => UNKNOWN_DATA.into(),
+    }
 }
 
 /// Why a plan that makes the firmware start GlassineOS is refused while
 /// Secure Boot is on, and the way out (boot 010 FR-036).
+/// The choice that erases the whole target disk, and its value.
+pub const ERASE_CHOICE: &str = "erase-disk";
+pub const ERASE_VALUE: &str = "erase";
+
 pub const SECURE_BOOT_ON: &str = "Secure Boot is on: the firmware would refuse to start GlassineOS, \
      whose loader isn't signed for it. Switch it off in the firmware's set-up: restart the PC and \
      open the set-up with the key it names while it starts (often F2, F10, Del or Esc; from \
@@ -174,6 +234,9 @@ pub struct ChoiceMade {
 pub struct SystemOutcome {
     pub system: String,
     pub outcome: String,
+    /// What the system is called, where inspecting could read it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -395,6 +458,7 @@ fn refused(d: Option<&Description>, facts: &Snapshot, state: Option<String>, rea
         untried_steps: vec![],
         left_out: vec![],
         notes: vec![],
+        erase: None,
     }
 }
 
@@ -985,8 +1049,24 @@ pub fn plan(ds: &[&Description], facts: &Snapshot, rec: &Recognition, input: &In
         let free = disk.free.iter().copied().max().unwrap_or(0) + removed;
         let lacks = needs.saturating_sub(free);
         if lacks > 0 {
+            let held: Vec<String> = facts
+                .systems
+                .iter()
+                .filter(|s| s.disk == n)
+                .map(|s| s.name.clone().unwrap_or_else(|| format!("a {} system", s.kind)))
+                .collect();
+            let hint = if held.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    ". The disk holds {}: replace {} to make room{}",
+                    held.join(" and "),
+                    if held.len() == 1 { "it" } else { "them" },
+                    if d.choice(ERASE_CHOICE).is_some() { ", or erase the whole disk" } else { "" }
+                )
+            };
             reasons.push(format!(
-                "disk {n} is too small: GlassineOS needs {}{} there and it has {} free; it lacks {} ({lacks} bytes)",
+                "disk {n} is too small: GlassineOS needs {}{} there and it has {} free; it lacks {} ({lacks} bytes){hint}",
                 if exact { "" } else { "at least " },
                 human(needs),
                 human(free),
@@ -1182,6 +1262,38 @@ pub fn plan(ds: &[&Description], facts: &Snapshot, rec: &Recognition, input: &In
         });
     }
 
+    // The choice to erase the whole target disk.
+    let erasing = d.choice(ERASE_CHOICE).is_some() && values.get(ERASE_CHOICE).map(String::as_str) == Some(ERASE_VALUE);
+    let erase = target_disk
+        .filter(|_| erasing)
+        .and_then(|n| facts.storage.as_ref().and_then(|s| s.disks.iter().find(|x| x.index == n)))
+        .map(|disk| ErasePlan {
+            disk: disk.index,
+            disk_size: disk.size,
+            model: disk.model.clone(),
+            partitions: disk
+                .partitions
+                .iter()
+                .map(|p| LostPartition {
+                    index: p.index,
+                    size: p.size,
+                    what: describe_partition(p),
+                    name: p.name.clone(),
+                })
+                .collect(),
+            boot_entries: facts
+                .firmware
+                .as_ref()
+                .map(|f| {
+                    f.boot_entries
+                        .iter()
+                        .filter(|e| e.disk == Some(disk.index))
+                        .map(|e| format!("Boot{} {}", e.number, e.label.clone().unwrap_or_default()).trim_end().to_string())
+                        .collect()
+                })
+                .unwrap_or_default(),
+        });
+
     // What happens to each system.
     let mut systems = Vec::new();
     if let Some(c) = caps.iter().find(|c| c.id == "keep-stock") {
@@ -1193,17 +1305,20 @@ pub fn plan(ds: &[&Description], facts: &Snapshot, rec: &Recognition, input: &In
                 "needs" => "kept, not startable".into(),
                 _ => "not kept".into(),
             },
+            name: None,
         });
     }
     for (i, sys) in facts.systems.iter().enumerate() {
-        let replaced = d.choices.iter().filter(|c| c.for_each.as_deref() == Some("systems")).any(|c| {
-            values
-                .get(&format!("{}.{}", c.id, i + 1))
-                .is_some_and(|v| c.options.iter().any(|o| o.id == *v && o.replaces_system))
-        });
+        let replaced = erasing && Some(sys.disk) == target_disk
+            || d.choices.iter().filter(|c| c.for_each.as_deref() == Some("systems")).any(|c| {
+                values
+                    .get(&format!("{}.{}", c.id, i + 1))
+                    .is_some_and(|v| c.options.iter().any(|o| o.id == *v && o.replaces_system))
+            });
         systems.push(SystemOutcome {
             system: format!("system {} ({})", i + 1, sys.kind),
             outcome: if replaced { "replaced".into() } else { "kept and still startable".into() },
+            name: sys.name.clone(),
         });
     }
 
@@ -1312,6 +1427,7 @@ pub fn plan(ds: &[&Description], facts: &Snapshot, rec: &Recognition, input: &In
         untried_steps: untried,
         left_out,
         notes,
+        erase,
     }
 }
 
@@ -1412,6 +1528,9 @@ fn parts_of(d: &Description, facts: &Snapshot, target: Option<u32>) -> Vec<Part>
                 }
                 if facts.systems.iter().any(|s| s.disk == disk.index && s.partitions.contains(&p.index)) {
                     roles.insert("os".into());
+                }
+                if target == Some(disk.index) {
+                    roles.insert("disk-partition".into());
                 }
                 let display = if vendor_names {
                     p.name.clone().unwrap_or_else(|| format!("disk {} partition {}", disk.index, p.index))
@@ -1535,7 +1654,30 @@ pub fn render(p: &Plan, d: Option<&Description>) -> String {
     if !p.systems.is_empty() {
         line(&mut o, "\nSystems:".into());
         for s in &p.systems {
-            line(&mut o, format!("  {}: {}", s.system, s.outcome));
+            let name = s.name.as_ref().map(|n| format!(" \"{n}\"")).unwrap_or_default();
+            line(&mut o, format!("  {}{name}: {}", s.system, s.outcome));
+        }
+    }
+    if let Some(e) = &p.erase {
+        line(
+            &mut o,
+            format!(
+                "\nTHE WHOLE DISK {} IS ERASED. Everything on it is deleted and cannot be recovered from the disk:",
+                e.disk
+            ),
+        );
+        for x in &e.partitions {
+            let name = x.name.as_ref().map(|n| format!(" \"{n}\"")).unwrap_or_default();
+            line(&mut o, format!("  partition {}{name}, {}: {}", x.index, human(x.size), x.what));
+        }
+        if e.partitions.is_empty() {
+            line(&mut o, "  (it has no partitions)".into());
+        }
+        for b in &e.boot_entries {
+            line(
+                &mut o,
+                format!("  firmware boot entry {b}: it stays in the firmware's list but no longer starts anything"),
+            );
         }
     }
     if !p.partitions.is_empty() {

@@ -20,16 +20,17 @@ export function splitSentence(text) {
   return m ? [m[1], m[2]] : [text || '', ''];
 }
 
-export function systemView(label) {
+export function systemView(label, name) {
   const m = /^system (\d+) \(([a-z]+)\)$/.exec(label || '');
-  if (m) return { display: SYSTEM_KIND[m[2]] || SYSTEM_KIND.other, kind: m[2], label };
+  // The name the core read from the system (an os-release, a boot entry's title), where it has one.
+  if (m) return { display: name || SYSTEM_KIND[m[2]] || SYSTEM_KIND.other, kind: m[2], label };
   if (label === 'stock system') return { display: 'The maker’s system', kind: 'stock', label };
   return { display: label, kind: 'other', label };
 }
 
 const isKept = (s) => /^kept/.test(s.outcome);
-export const keptSystems = (plan) => plan.systems.filter(isKept).map((x) => systemView(x.system));
-export const goneSystems = (plan) => plan.systems.filter((x) => !isKept(x)).map((x) => ({ ...systemView(x.system), outcome: x.outcome }));
+export const keptSystems = (plan) => plan.systems.filter(isKept).map((x) => systemView(x.system, x.name));
+export const goneSystems = (plan) => plan.systems.filter((x) => !isKept(x)).map((x) => ({ ...systemView(x.system, x.name), outcome: x.outcome }));
 
 const stepIndex = (plan, id) => plan.steps.findIndex((x) => x.id === id);
 
@@ -203,7 +204,8 @@ export function erase(s) {
   return {
     parts: lost, steps, size: total.length ? human(sum(total)) : null,
     // removed with a system the person chose to replace: confirmed by typing its name instead
-    withSystem: lost.every((x) => x.class === 'remove'),
+    // (erasing the whole disk is confirmed by its own words, never by a system's name)
+    withSystem: !p.erase && lost.every((x) => x.class === 'remove'),
     // The backup images every disk the plan writes to, so any lost files are in it.
     inBackup: p.backup.choice !== 'off' && p.backup.images.length > 0,
   };

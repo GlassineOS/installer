@@ -43,6 +43,17 @@ export function EraseNote({ s, e, extra, children }) {
   </${Admonition}>`;
 }
 
+// What erasing the whole disk loses (the core's plan.erase): every partition with its size and
+// what the installer knows of it, and the firmware's boot entries that start from the disk.
+export function EraseDisk({ s, x }) {
+  return html`<${Admonition} kind="danger" seal="!" label="Erases the whole disk" title=${`The whole of disk ${x.disk} will be erased`} id="erase-disk">
+    <p>Every partition on it is deleted for good, ${x.partitions.length ? 'whatever it holds, ' : ''}and GlassineOS gets a new partition table alone. This is what the installer knows of it${x.model ? ' (' + x.model + ', ' + human(x.disk_size) + ')' : ''}:</p>
+    <ul class="ins-stack ins-small" id="erase-list">${x.partitions.length ? x.partitions.map((q) => html`<li>Partition ${q.index}${q.name ? ' “' + q.name + '”' : ''}, ${human(q.size)}: ${q.what}</li>`) : html`<li>It has no partitions.</li>`}</ul>
+    ${x.boot_entries.length ? html`<p class="ins-small">Firmware boot entries that start from this disk stay in the firmware’s list but start nothing any more: ${x.boot_entries.join(', ')}.</p>` : null}
+    <p><strong>Way out:</strong> choose not to erase the disk under Change the choices. Until you confirm, nothing changes.</p>
+  </${Admonition}>`;
+}
+
 // The plan summary of the report, where there is no plan record.
 function fateOfSummary(s) {
   const p = s.report.plan;

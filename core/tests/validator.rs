@@ -819,7 +819,7 @@ fn rule_condition_names_a_real_choice() {
     pcm(
         "when = { choice = \"systems\", equals = \"replace\" }\n\n[[partitions]]",
         "when = { choice = \"systems\", equals = \"wipe\" }\n\n[[partitions]]",
-        "partitions[1].when",
+        "partitions[2].when",
     );
 }
 

@@ -684,3 +684,106 @@ fn a_hibernated_windows_refuses_writing_next_to_it() {
     assert!(p.reasons.iter().all(|r| !r.contains("hibernated")), "{:?}", p.reasons);
     assert!(p.notes.iter().any(|n| n.contains("The plan doesn't write to disk 0")), "{:?}", p.notes);
 }
+
+// ---- image-based systems and erasing the whole disk (001 FR-012a) ----
+
+/// A disk whose one system was found by name: the check says what it holds
+/// and that replacing it, or erasing the disk, makes room.
+#[test]
+fn a_named_system_is_offered_for_replacing() {
+    let p = plan_pc("pc-arkane", &input(&[], &[], true));
+    assert_eq!(p.status, Status::Refused);
+    assert_eq!(p.systems[0].name.as_deref(), Some("Arkane Linux"));
+    let r = p.reasons.iter().find(|r| r.contains("disk 0 is too small")).expect("too small");
+    assert!(r.contains("it has 0 B free"), "{r}");
+    assert!(
+        r.contains("The disk holds Arkane Linux: replace it to make room, or erase the whole disk"),
+        "{r}"
+    );
+    let p = plan_pc("pc-arkane", &input(&[("systems.1", "replace")], &[], true));
+    assert_eq!(p.status, Status::Ready, "{:?}", p.reasons);
+    assert_eq!(p.systems[0].outcome, "replaced");
+    assert!(render_text(&p).contains("system 1 (linux) \"Arkane Linux\": replaced"));
+}
+
+fn render_text(p: &glassine_installer::plan::Plan) -> String {
+    let ds = [valid(&noteair()), valid(&pc())];
+    let refs: Vec<&Description> = ds.iter().collect();
+    render(p, refs.iter().copied().find(|d| d.id == p.description))
+}
+
+/// Erasing is never the default and writes nothing unless chosen.
+#[test]
+fn erasing_the_disk_is_never_preselected() {
+    let p = plan_pc("pc-arkane", &input(&[], &[], true));
+    let c = p.choices.iter().find(|c| c.choice == "erase-disk").unwrap();
+    assert_eq!((c.value.as_str(), c.default), ("no", true));
+    assert!(p.erase.is_none());
+    assert!(p.steps.iter().all(|s| s.id != "erase-disk"));
+    assert!(!render_text(&p).contains("ERASED"));
+}
+
+/// Every disk can be erased, a recognised system or not: the plan lists each
+/// partition with what the installer knows of it.
+#[test]
+fn erasing_lists_everything_the_disk_holds() {
+    for (facts, what) in [
+        ("pc-arkane", "Arkane Linux (btrfs)"),
+        ("pc-luks", "an encrypted volume, contents unknown (LUKS)"),
+        ("pc-unknown", "unknown data"),
+    ] {
+        let p = plan_pc(facts, &input(&[("erase-disk", "erase")], &[], true));
+        assert_eq!(p.status, Status::Ready, "{facts}: {:?}", p.reasons);
+        let e = p.erase.as_ref().expect("erase");
+        assert_eq!(e.disk, 0);
+        assert_eq!(e.partitions.len(), 2);
+        assert!(e.partitions[0].what.starts_with("EFI system partition"), "{:?}", e.partitions);
+        assert_eq!(e.partitions[1].what, what);
+        assert_eq!(e.boot_entries, ["Boot0000 Linux Boot Manager"]);
+        assert!(p.steps.iter().any(|s| s.id == "erase-disk"));
+        // The ESP goes too, and the plan says every partition loses its files.
+        assert_eq!(
+            p.partitions
+                .iter()
+                .filter(|x| x.loses_files && x.actions.contains(&"removes".to_string()))
+                .count(),
+            2,
+            "{facts}"
+        );
+        let t = render_text(&p);
+        assert!(t.contains("THE WHOLE DISK 0 IS ERASED"), "{t}");
+        assert!(t.contains(what), "{t}");
+        assert!(t.contains("firmware boot entry Boot0000 Linux Boot Manager"), "{t}");
+        // The disk had no free space and is not refused: what is erased makes room.
+        assert!(p.reasons.iter().all(|r| !r.contains("too small")), "{:?}", p.reasons);
+    }
+}
+
+/// An encrypted volume nothing names isn't a system to replace; erasing the disk is the way.
+#[test]
+fn an_unnamed_encrypted_volume_is_no_system() {
+    let p = plan_pc("pc-luks", &input(&[], &[], true));
+    assert!(p.systems.is_empty());
+    assert_eq!(p.status, Status::Refused);
+    assert!(p.reasons.iter().any(|r| r.contains("disk 0 is too small") && r.contains("0 B free")));
+}
+
+/// The disk the installer runs from is never erased.
+#[test]
+fn the_installer_drive_is_never_erased() {
+    let p = plan_pc("pc-arkane", &input(&[("erase-disk", "erase"), ("target-disk", "disk1")], &[], true));
+    assert_eq!(p.status, Status::Refused);
+    assert!(
+        p.reasons.iter().any(|r| r.contains("disk 1 is the disk the installer runs from")),
+        "{:?}",
+        p.reasons
+    );
+}
+
+/// The plan of an erased disk, as the screens show it (a golden file the web tests render).
+#[test]
+fn the_erase_plan_golden() {
+    let p = run("pc-arkane-erase", "pc-arkane", input(&[("erase-disk", "erase")], &[], true));
+    assert_eq!(p.status, Status::Ready);
+    assert!(p.erase.is_some());
+}

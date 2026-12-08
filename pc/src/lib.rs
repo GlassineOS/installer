@@ -288,7 +288,14 @@ pub fn inspect(root: &Path) -> Result<Inspected, String> {
             notes.push("the firmware's variables aren't readable here (efivarfs isn't mounted)".into());
         }
     }
-    let (firmware, options) = pcfacts::firmware(uefi, &ev);
+    let (mut firmware, options) = pcfacts::firmware(uefi, &ev);
+    // Which disk each boot entry starts from, by the partition ID it names.
+    {
+        let layouts_ref: Vec<(u32, Option<&Layout>)> = layouts.iter().enumerate().map(|(i, l)| (i as u32, l.as_ref())).collect();
+        for (e, o) in firmware.boot_entries.iter_mut().zip(&options) {
+            e.disk = o.partition_guid.as_deref().and_then(|g| pcfacts::disk_of_partition_guid(&layouts_ref, g));
+        }
+    }
 
     // The disk the installer runs from: the one holding its program, else
     // its root file system, else the one the firmware started this time.

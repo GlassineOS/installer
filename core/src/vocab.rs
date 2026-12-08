@@ -751,6 +751,7 @@ pub const ROLES: &[Entry] = &[
     e("esp", "an EFI system partition"),
     e("os", "a partition that belongs to an operating system inspecting found"),
     e("free-space", "unpartitioned space on the target disk"),
+    since(5, "disk-partition", "every partition of the target disk, whatever it holds"),
     since(
         2,
         "disk",

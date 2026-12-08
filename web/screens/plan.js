@@ -8,7 +8,7 @@
 import { html, Admonition, Actions, Page, Owed, Steps, Tick, Bang, saveJson } from '../lib/parts.js';
 import { HARDWARE, hardwareName, cap, human, CAPABILITY, ARTIFACT } from '../lib/words.js';
 import { stepViews, erase, spaceRows, splitSentence, systemView, goneSystems, stepList, backupView, suppliedState } from '../lib/model.js';
-import { EraseNote } from './check.js';
+import { EraseNote, EraseDisk } from './check.js';
 
 // The flow's own choices (the backup and its place), shown by BackupChoice and on Confirm.
 const FLOW_CHOICES = ['backup', 'backup-to'];
@@ -210,8 +210,9 @@ export function Plan({ s }) {
       <span class="il-label">In short</span>
       <ul class="ins-caps">${inShort(s).map((x) => html`<li><span class=${'ins-yn ins-yn--small ' + (x.warn ? 'ins-yn--no' : 'ins-yn--yes')} aria-hidden="true">${x.warn ? html`<${Bang} />` : html`<${Tick} size=${12} />`}</span><span class="ins-caps__text">${x.text}</span></li>`)}</ul>
     </section>`}
-    ${e && !e.withSystem ? html`<${EraseNote} s=${s} e=${e} />` : null}
-    ${gone.map((g) => html`<${Admonition} kind="danger" seal="!" label="Replaces a system" title=${`${g.display}: ${g.outcome}`}>
+    ${p.erase ? html`<${EraseDisk} s=${s} x=${p.erase} />` : null}
+    ${e && !e.withSystem && !p.erase ? html`<${EraseNote} s=${s} e=${e} />` : null}
+    ${p.erase ? null : gone.map((g) => html`<${Admonition} kind="danger" seal="!" label="Replaces a system" title=${`${g.display}: ${g.outcome}`}>
       <p>${e && e.withSystem ? `${g.display} and every file in it are erased.` : `${g.display} won’t start any more.`} On the next screen you confirm it by its name.</p>
       <p><strong>Way out:</strong> choose to keep it under Change the choices. Until you confirm, nothing changes.</p>
     </${Admonition}>`)}

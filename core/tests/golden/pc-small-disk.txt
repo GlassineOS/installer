@@ -1,13 +1,14 @@
 Plan (dry run) for PC
 State: stock. Job: install.
 Status: refused
-  - disk 0 is too small: GlassineOS needs 26.0 GiB there and it has 6.0 GiB free; it lacks 20.0 GiB (21474836480 bytes)
+  - disk 0 is too small: GlassineOS needs 26.0 GiB there and it has 6.0 GiB free; it lacks 20.0 GiB (21474836480 bytes). The disk holds a windows system: replace it to make room, or erase the whole disk
 
 Choices:
   target-disk = first (default)
   systems.1 = keep (default)
   language = en-us (default)
   keyboard = en-us (default)
+  erase-disk = no (default)
   backup = full (default)
   backup-to = installer-media (default)
 

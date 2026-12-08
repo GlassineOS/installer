@@ -11,7 +11,7 @@ import { useState } from 'preact/hooks';
 import { html, Admonition, Actions, Page, Steps } from '../lib/parts.js';
 import { cap, list } from '../lib/words.js';
 import { stepViews, erase, fate, keptSystems, goneSystems, backupView, targetOptions, suppliedState } from '../lib/model.js';
-import { EraseNote } from './check.js';
+import { EraseNote, EraseDisk } from './check.js';
 import { NoRecord } from './plan.js';
 
 const confirmWord = (g) => (g.kind === 'stock' ? g.label : g.display);
@@ -27,8 +27,9 @@ export function Confirm({ s, state }) {
       <${Actions} next="Nothing, until there is a plan." out="Stop here. Nothing was changed." buttons=${[{ label: 'Back to the plan', href: s.link('plan') }]} /></${Page}>`;
   }
   const e = erase(s), gone = goneSystems(p), kept = keptSystems(p);
-  const needAck = !!e && !e.withSystem;
-  const word = gone.length ? confirmWord(gone[0]) : null;
+  const needAck = !!e && !e.withSystem && !p.erase;
+  // Erasing the whole disk is confirmed by typing a word of its own.
+  const word = p.erase ? 'erase' : gone.length ? confirmWord(gone[0]) : null;
   const typedOk = !word || typed.trim().toLowerCase() === word.toLowerCase();
   const noRoom = state === 'noroom';
   const ready = p.status === 'ready';
@@ -60,7 +61,8 @@ export function Confirm({ s, state }) {
       <section class="ins-card"><span class="il-label">Kept</span><ul class="ins-stack ins-small">${fate(s).keep.map((k) => html`<li>${k}</li>`)}</ul></section>
       <section class="ins-card"><span class="il-label">Systems replaced</span><p class="ins-small">${gone.length ? gone.map((g) => `${g.display}: ${g.outcome}.`).join(' ') : `None. ${list(kept.map((k) => k.display)) || 'Nothing'} ${kept.length > 1 ? 'are kept and still start' : 'is kept and still starts'}.`}</p></section>
     </div>
-    ${needAck ? html`<${EraseNote} s=${s} e=${e}>
+    ${p.erase ? html`<${EraseDisk} s=${s} x=${p.erase} />` : null}
+    ${needAck && !p.erase ? html`<${EraseNote} s=${s} e=${e}>
       <label class="ins-check"><input type="checkbox" id="erase-ack" checked=${ack} onChange=${(ev) => setAck(ev.target.checked)} /><span>I know that the files on ${s.m.the} that this plan erases will be gone${e.inBackup ? ', apart from the backup' : ''}.</span></label>
       <p><strong>Way out:</strong> go back to the plan or stop here. Nothing has changed yet.</p>
     </${EraseNote}>` : null}
@@ -110,7 +112,7 @@ export function Confirm({ s, state }) {
     ${word ? html`<section class="ins-stack">
       <h2 class="ins-h2">Confirm what is erased</h2>
       <label class="ins-field" for="osname">
-        <span>${gone[0].display} ${e && e.withSystem ? 'and every file in it will be erased' : 'won’t start any more'}. To confirm, type its name: <strong>${word}</strong></span>
+        <span>${p.erase ? `The whole of disk ${p.erase.disk} and everything on it will be erased. To confirm, type: ` : `${gone[0].display} ${e && e.withSystem ? 'and every file in it will be erased' : 'won’t start any more'}. To confirm, type its name: `}<strong>${word}</strong></span>
         <input id="osname" type="text" value=${typed} onInput=${(ev) => setTyped(ev.target.value)} autocomplete="off" aria-describedby="osname-state" />
         <span id="osname-state" class="ins-small ins-soft">${typed === '' ? 'Not typed yet.' : typedOk ? 'Matches.' : 'Doesn’t match yet.'}</span>
       </label>

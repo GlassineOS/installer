@@ -1,0 +1,93 @@
+{
+ "facts_format": 1,
+ "mode": "local",
+ "runs_on": {
+  "platform": "glassine-live",
+  "connections": [
+   "local"
+  ]
+ },
+ "firmware": {
+  "kind": "uefi",
+  "secure_boot": "off",
+  "boot_entries": [
+   {
+    "number": "0000",
+    "label": "Linux Boot Manager",
+    "disk": 0
+   }
+  ]
+ },
+ "cpu": {
+  "arch": "x86-64",
+  "vendor": "GenuineIntel"
+ },
+ "board": {
+  "vendor": "Example Computers",
+  "product": "Example 13"
+ },
+ "storage": {
+  "names": "user",
+  "disks": [
+   {
+    "index": 0,
+    "kind": "nvme",
+    "size": 549755813888,
+    "table": "gpt",
+    "partitions": [
+     {
+      "index": 1,
+      "size": 536870912,
+      "type": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+      "fs": {
+       "kind": "vfat"
+      }
+     },
+     {
+      "index": 2,
+      "size": 549216845824,
+      "type": "0fc63daf-8483-4772-8e79-3d69d8477de4",
+      "fs": {
+       "kind": "btrfs",
+       "os": "Arkane Linux"
+      }
+     }
+    ],
+    "free": []
+   },
+   {
+    "index": 1,
+    "kind": "usb",
+    "size": 34359738368,
+    "removable": true,
+    "table": "gpt",
+    "partitions": [
+     {
+      "index": 1,
+      "size": 34359738368,
+      "fs": {
+       "kind": "vfat"
+      }
+     }
+    ]
+   }
+  ],
+  "installer_disk": {
+   "index": 1,
+   "by": "executable"
+  }
+ },
+ "systems": [
+  {
+   "kind": "linux",
+   "disk": 0,
+   "partitions": [
+    2
+   ],
+   "name": "Arkane Linux"
+  }
+ ],
+ "glassine": {
+  "installation": false
+ }
+}
