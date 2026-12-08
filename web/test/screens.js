@@ -181,6 +181,32 @@ async function main() {
     }
   }
 
+  await test('Next and Way out: each label sits on the first baseline of its text, at every size and voice', async () => {
+    const o = await open();
+    await o.page.goto(base, { waitUntil: 'load' });
+    await ready(o.page);
+    for (const [w, h] of [[1280, 1000], [960, 700], [1920, 1280]]) {
+      await o.page.setViewport({ width: w, height: h });
+      for (const theme of ['white-paper', 'editorial', 'stationery']) {
+        await go(o.page, '#/plan?plan=noteair-cable-yes');
+        await o.page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+        const rows = await o.page.evaluate(() => {
+          const base = (el) => {
+            const r = document.createRange();
+            const n = document.createElement('span');
+            n.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+            r.setStart(el.firstChild || el, 0); r.collapse(true); r.insertNode(n);
+            const y = n.getBoundingClientRect().bottom; n.remove(); return y;
+          };
+          return [...document.querySelectorAll('.ins-next dt')].map((dt) => ({ l: dt.textContent, d: base(dt) - base(dt.nextElementSibling) }));
+        });
+        assert.ok(rows.length >= 2, 'the Next / Way out block');
+        for (const r of rows) assert.ok(Math.abs(r.d) < 1, `${r.l} is ${r.d.toFixed(1)} px off its text (${w}x${h}, ${theme})`);
+      }
+    }
+    await o.page.close();
+  });
+
   await test('a browser without WebUSB gets the Chromium message on every screen', async () => {
     const o = await open({ noUsb: true });
     for (const h of ['#/start', '#/plan?plan=noteair-cable-yes']) {
