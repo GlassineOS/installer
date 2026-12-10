@@ -132,14 +132,43 @@ function NotSupported({ s }) {
     </section><${ShareReport} s=${s} />`;
 }
 
+// A disk without room (spec 001 FR-012g): the ways to make it, as real choices, here and on
+// the plan. Neither is preselected; each opens the plan that carries it, which lists what is
+// lost and is confirmed by typing (the replaced system's name, or "erase") on the next screens.
+export function MakeRoom({ s }) {
+  const m = s.plan && s.plan.make_room;
+  if (!m) return null;
+  const input = (choices) => ({ ...s.input, choices: { ...s.input.choices, ...choices } });
+  const names = m.replace.map((x) => systemView(x.system, x.name).display);
+  const link = (choices) => s.link('plan', {}, input(choices));
+  return html`<section class="ins-stack" id="make-room">
+    <h2 class="ins-h2">Make room for GlassineOS</h2>
+    <p>Disk ${m.disk} has ${human(m.free)} free and GlassineOS needs ${human(m.needs)}. You choose how it gets the room. Nothing is written until you confirm, on the last screen, after seeing everything that is lost.</p>
+    <div class="ins-grid">
+      ${m.replace.length ? html`<div class="ins-card" id="room-replace">
+        <span class="ins-card__title">Replace ${list(names)}</span>
+        <p class="ins-small">${cap(list(names))} and everything on ${m.replace.length === 1 ? 'it' : 'them'} is deleted, and GlassineOS takes the room. You confirm it by typing ${m.replace.length === 1 ? 'its' : 'the first one’s'} name.${m.erase ? '' : ' If that is still not enough room, the plan says so.'}</p>
+        <div class="ins-buttons"><a class="il-btn" id="make-room-replace" href=${link(Object.fromEntries(m.replace.map((x) => [x.choice, x.value])))}>Replace ${list(names)}</a></div>
+      </div>` : null}
+      ${m.erase ? html`<div class="ins-card" id="room-erase">
+        <span class="ins-card__title">Erase the whole disk</span>
+        <p class="ins-small">Every partition on disk ${m.disk}, every system and every file on it, is deleted, and GlassineOS gets the whole disk. The next screens list everything that is lost, and you confirm by typing <strong>erase</strong>.</p>
+        <div class="ins-buttons"><a class="il-btn" id="make-room-erase" href=${link({ 'erase-disk': 'erase' })}>Erase the whole disk</a></div>
+      </div>` : null}
+    </div>
+  </section>`;
+}
+
 // Recognised, with a plan that is refused as the machine is: the core's reasons, each with its
-// way out (spec 001 FR-016b: Secure Boot on; a disk too small).
+// way out (spec 001 FR-016b: Secure Boot on; a disk too small, with the ways to make room).
 function Refused({ s }) {
   const r = s.report;
+  const room = !!(s.plan && s.plan.make_room);
   return html`<section class="ins-stack">
-    <${Admonition} kind="warning" seal="G" label="Can’t be installed as it is" title="What has to change first" id="check-refused">
+    <${Admonition} kind="warning" seal="G" label="Can’t be installed as it is" title=${room ? 'What has to change' : 'What has to change first'} id="check-refused">
       <ul class="ins-stack">${r.reasons.map((x) => html`<li>${cap(x)}.</li>`)}</ul>
     </${Admonition}>
+    <${MakeRoom} s=${s} />
     ${(r.notes || []).length ? html`<${Admonition} label="Good to know" id="check-notes">${r.notes.map((x) => html`<p>${x}</p>`)}</${Admonition}>` : null}
   </section>`;
 }
@@ -172,7 +201,7 @@ export function Check({ s }) {
     supported: 'GlassineOS supports it. Here is what it is now, and what an installation would keep, back up, replace and create.',
     not: rec.result === 'conflict' ? `Some of what it reports matches ${name ? 'the ' + name : 'a description'}, some doesn’t. The installer goes by the hardware and treats it as unsupported. Nothing was changed.` : 'The check is done and nothing was changed. Here is what the installer found, and what is missing.',
     mode: `It answered in a mode where the installer can’t see everything it needs. ${rec.needs_modes.length ? 'Restart it into the mode below and check again.' : ''} Nothing was changed.`,
-    refused: 'The installer recognises it, but the installation is refused until what is below changes. Nothing was changed.',
+    refused: s.plan && s.plan.make_room ? 'The installer recognises it, but the disk has no room for GlassineOS yet. You choose below how it gets the room. Nothing was changed.' : 'The installer recognises it, but the installation is refused until what is below changes. Nothing was changed.',
   }[variant];
   const unchanged = pc ? 'the PC starts as before.' : 'the device starts its system as before.';
   const facts = factRows(s), tech = techRows(s);
@@ -195,7 +224,7 @@ export function Check({ s }) {
     ${variant === 'supported' ? html`<${Supported} s=${s} />` : variant === 'not' ? html`<${NotSupported} s=${s} />` : variant === 'refused' ? html`<${Refused} s=${s} />` : html`<${OtherMode} s=${s} />`}
     <${DeviceCard} s=${s} dev=${dev} />
     <${Actions}
-      next=${variant === 'supported' ? 'The plan: every step in order, with what you can choose. Still nothing is written.' : variant === 'mode' ? 'Restart it as above, then reach it again.' : variant === 'refused' ? 'Change what is above, then run the check again.' : 'Nothing more to do here.'}
+      next=${variant === 'supported' ? 'The plan: every step in order, with what you can choose. Still nothing is written.' : variant === 'mode' ? 'Restart it as above, then reach it again.' : variant === 'refused' ? (s.plan && s.plan.make_room ? 'Choose how to make room: the plan then shows what is replaced or erased. Still nothing is written.' : 'Change what is above, then run the check again.') : 'Nothing more to do here.'}
       out=${open ? html`${out} <span id="left-in-usb-mode">${LEFT_IN_USB_MODE}</span>` : out}
       buttons=${open ? [restartButton(s, dev, variant !== 'supported'), ...buttons] : buttons} />
   </${Page}>`;

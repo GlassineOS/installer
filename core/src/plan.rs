@@ -92,6 +92,34 @@ pub struct Plan {
     /// where that choice is made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub erase: Option<ErasePlan>,
+    /// Set when the disk GlassineOS goes on lacks room: the ways the person can
+    /// make it, each a choice of the plan (001 FR-012g).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub make_room: Option<MakeRoom>,
+}
+
+/// The ways to make room on a disk that is too small, as choices the person
+/// makes: replacing the systems on it, or erasing it whole. Never preselected.
+#[derive(Debug, Clone, Serialize)]
+pub struct MakeRoom {
+    pub disk: u32,
+    pub free: u64,
+    pub needs: u64,
+    pub lacks: u64,
+    /// The systems on the disk not yet chosen to be replaced.
+    pub replace: Vec<RoomSystem>,
+    /// Erasing the whole disk is offered (and not chosen yet).
+    pub erase: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RoomSystem {
+    /// The choice that replaces it (`systems.N`) and its value.
+    pub choice: String,
+    pub value: String,
+    /// `system N (kind)`, as in the plan's systems.
+    pub system: String,
+    pub name: Option<String>,
 }
 
 /// Everything an erased disk loses, as inspecting knows it (001 FR-012a).
@@ -148,6 +176,16 @@ pub fn describe_partition(p: &crate::facts::Partition) -> String {
 
 /// Why a plan that makes the firmware start GlassineOS is refused while
 /// Secure Boot is on, and the way out (boot 010 FR-036).
+/// A system's kind as a person reads it.
+fn kind_name(kind: &str) -> &str {
+    match kind {
+        "linux" => "Linux",
+        "windows" => "Windows",
+        "macos" => "macOS",
+        k => k,
+    }
+}
+
 /// The choice that erases the whole target disk, and its value.
 pub const ERASE_CHOICE: &str = "erase-disk";
 pub const ERASE_VALUE: &str = "erase";
@@ -459,6 +497,7 @@ fn refused(d: Option<&Description>, facts: &Snapshot, state: Option<String>, rea
         left_out: vec![],
         notes: vec![],
         erase: None,
+        make_room: None,
     }
 }
 
@@ -1010,6 +1049,7 @@ pub fn plan(ds: &[&Description], facts: &Snapshot, rec: &Recognition, input: &In
 
     // Room for the new partitions on their disk.
     let mut disk_space = None;
+    let mut make_room = None;
     for inst in insts.iter().filter(|i| i.step.kind == "create-partitions") {
         let Some(toml::Value::Array(news)) = inst.step.params.get("partitions") else {
             continue;
@@ -1053,17 +1093,43 @@ pub fn plan(ds: &[&Description], facts: &Snapshot, rec: &Recognition, input: &In
                 .systems
                 .iter()
                 .filter(|s| s.disk == n)
-                .map(|s| s.name.clone().unwrap_or_else(|| format!("a {} system", s.kind)))
+                .map(|s| s.name.clone().unwrap_or_else(|| format!("a {} system", kind_name(&s.kind))))
                 .collect();
-            let hint = if held.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    ". The disk holds {}: replace {} to make room{}",
+            // The ways to make room are choices of the plan; the person makes them.
+            let replace_opt = d
+                .choices
+                .iter()
+                .find(|c| c.for_each.as_deref() == Some("systems") && c.options.iter().any(|o| o.replaces_system))
+                .and_then(|c| c.options.iter().find(|o| o.replaces_system).map(|o| (c.id.clone(), o.id.clone())));
+            let replace: Vec<RoomSystem> = match &replace_opt {
+                Some((cid, val)) => facts
+                    .systems
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, s)| s.disk == n && values.get(&format!("{cid}.{}", i + 1)) != Some(val))
+                    .map(|(i, s)| RoomSystem {
+                        choice: format!("{cid}.{}", i + 1),
+                        value: val.clone(),
+                        system: format!("system {} ({})", i + 1, s.kind),
+                        name: s.name.clone(),
+                    })
+                    .collect(),
+                None => vec![],
+            };
+            let erase_offered = d.choice(ERASE_CHOICE).is_some() && values.get(ERASE_CHOICE).map(String::as_str) != Some(ERASE_VALUE);
+            let hint = match (held.is_empty(), erase_offered) {
+                (false, true) => format!(
+                    ". The disk holds {}: GlassineOS can replace {} to make room, or erase the whole disk, if you choose so",
                     held.join(" and "),
-                    if held.len() == 1 { "it" } else { "them" },
-                    if d.choice(ERASE_CHOICE).is_some() { ", or erase the whole disk" } else { "" }
-                )
+                    if held.len() == 1 { "it" } else { "them" }
+                ),
+                (false, false) => format!(
+                    ". The disk holds {}: GlassineOS can replace {} to make room, if you choose so",
+                    held.join(" and "),
+                    if held.len() == 1 { "it" } else { "them" }
+                ),
+                (true, true) => ". GlassineOS can erase the whole disk to make room, if you choose so".to_string(),
+                (true, false) => String::new(),
             };
             reasons.push(format!(
                 "disk {n} is too small: GlassineOS needs {}{} there and it has {} free; it lacks {} ({lacks} bytes){hint}",
@@ -1072,6 +1138,16 @@ pub fn plan(ds: &[&Description], facts: &Snapshot, rec: &Recognition, input: &In
                 human(free),
                 human(lacks)
             ));
+            if !replace.is_empty() || erase_offered {
+                make_room = Some(MakeRoom {
+                    disk: n,
+                    free,
+                    needs,
+                    lacks,
+                    replace,
+                    erase: erase_offered,
+                });
+            }
         }
         disk_space = Some(DiskSpace {
             disk: n,
@@ -1428,6 +1504,7 @@ pub fn plan(ds: &[&Description], facts: &Snapshot, rec: &Recognition, input: &In
         left_out,
         notes,
         erase,
+        make_room,
     }
 }
 
