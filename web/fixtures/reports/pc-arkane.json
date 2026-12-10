@@ -79,7 +79,7 @@
   },
   "supported": false,
   "reasons": [
-    "disk 0 is too small: GlassineOS needs 26.0 GiB there and it has 0 B free; it lacks 26.0 GiB (27917287424 bytes). The disk holds Arkane Linux: replace it to make room, or erase the whole disk"
+    "disk 0 is too small: GlassineOS needs 26.0 GiB there and it has 0 B free; it lacks 26.0 GiB (27917287424 bytes). The disk holds Arkane Linux: GlassineOS can replace it to make room, or erase the whole disk, if you choose so"
   ],
   "notes": [],
   "capabilities": [

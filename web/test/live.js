@@ -788,6 +788,52 @@ async function main() {
     await page.close();
   });
 
+  // The installer drive (specs/004-installer-drive): the window's channel answers hello and facts
+  // (here the facts of a PC whose only disk holds a system and has no room), the core in the page
+  // plans. The person reaches Confirm with the whole disk erased, and the install request carries it.
+  await test('the drive on a full disk: the check offers erasing it, and Confirm starts the install with that choice', async () => {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 1000 });
+    const problems = [];
+    page.on('console', (m) => { if (m.type() === 'error') problems.push(`console ${m.type()}: ${m.text()}`); });
+    page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+    const facts = fs.readFileSync(path.join(ROOT, 'core/tests/fixtures/facts/pc-arkane.json'), 'utf8');
+    const manifest = fs.readFileSync(path.join(ROOT, 'core/tests/fixtures/releases/base-8gib.json'), 'utf8');
+    await page.evaluateOnNewDocument((facts, manifest) => {
+      window.__asked = [];
+      window.webkit = { messageHandlers: { glassine: { postMessage: async (m) => {
+        window.__asked.push(m);
+        if (m.verb === 'hello') return { channel: 1, developer: true, settings: { language: 'en-us', keyboard: 'en-us' }, release: { name: 'test-release', manifest }, previous: null };
+        if (m.verb === 'facts') return { facts };
+        if (m.verb === 'install-start') return { ok: false, why: 'the test stops here' };
+        return { error: 'refused', message: `the test does not answer ${m.verb}` };
+      } } } };
+    }, facts, manifest);
+    const landed = (route) => page.waitForFunction((r) => document.documentElement.dataset.ready && document.documentElement.dataset.hash === location.hash && location.hash.startsWith('#/' + r + '?'), { timeout: 30000 }, route);
+    await page.goto(base + '#/check?machine=this-pc', { waitUntil: 'load' });
+    await landed('check');
+    await page.waitForSelector('#make-room-erase', { timeout: 30000 });
+    assert.ok(await page.$('#make-room-replace'), 'replacing the system is a choice too');
+    assert.strictEqual(await page.$('#erase-disk'), null, 'nothing is chosen for the person');
+    await page.click('#make-room-erase');
+    await landed('plan');
+    await page.waitForSelector('#erase-disk', { timeout: 30000 });
+    await page.click('#confirm');
+    await landed('confirm');
+    await page.waitForSelector('#osname', { timeout: 30000 });
+    assert.ok(await page.$eval('#install', (b) => b.tagName === 'BUTTON' && b.disabled), 'confirmable before the word was typed');
+    await page.type('#osname', 'erase');
+    await page.waitForFunction(() => document.querySelector('#install').tagName === 'BUTTON' && !document.querySelector('#install').disabled, { timeout: 10000 });
+    await page.click('#install');
+    await page.waitForFunction(() => window.__asked.some((m) => m.verb === 'install-start'), { timeout: 10000 });
+    const sent = await page.evaluate(() => window.__asked.find((m) => m.verb === 'install-start'));
+    assert.strictEqual(sent.answers.choices['erase-disk'], 'erase');
+    assert.strictEqual(JSON.parse(sent.plan).status, 'ready');
+    assert.ok(JSON.parse(sent.plan).erase, 'the plan that was confirmed erases the disk');
+    assert.deepStrictEqual(problems, []);
+    await page.close();
+  });
+
   await test('the site loaded only its own files, the core among them', async () => {
     const bad = requests.filter((r) => r === null || FORBIDDEN.test(r));
     assert.deepStrictEqual(bad, []);

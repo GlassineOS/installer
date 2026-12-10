@@ -119,6 +119,8 @@ export const GOLDEN_PLANS = {
   'pc-windows-hibernated-keep': { machine: 'pc-windows-hibernated', input: { developer: true } },
   'pc-windows-hibernated-replace': { machine: 'pc-windows-hibernated', input: { choices: { 'systems.1': 'replace' }, developer: true } },
   'noteair-release-too-big': { machine: 'noteair-stock-fastboot', input: { hardware: { 'emergency-cable': true }, developer: true, release: 'base-8gib' } },
+  'pc-arkane-refused': { machine: 'pc-arkane', input: { developer: true } },
+  'pc-arkane-replace': { machine: 'pc-arkane', input: { choices: { 'systems.1': 'replace' }, developer: true } },
   'pc-arkane-erase': { machine: 'pc-arkane', input: { choices: { 'erase-disk': 'erase' }, developer: true } },
   'noteair-developer': { machine: 'noteair-stock-fastboot', input: { developer: true } },
   'noteair-developer-cable-yes': { machine: 'noteair-stock-fastboot', input: { hardware: { 'emergency-cable': true }, developer: true } },

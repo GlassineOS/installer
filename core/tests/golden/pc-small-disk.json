@@ -7,7 +7,7 @@
   "job": "install",
   "status": "refused",
   "reasons": [
-    "disk 0 is too small: GlassineOS needs 26.0 GiB there and it has 6.0 GiB free; it lacks 20.0 GiB (21474836480 bytes). The disk holds a windows system: replace it to make room, or erase the whole disk"
+    "disk 0 is too small: GlassineOS needs 26.0 GiB there and it has 6.0 GiB free; it lacks 20.0 GiB (21474836480 bytes). The disk holds a Windows system: GlassineOS can replace it to make room, or erase the whole disk, if you choose so"
   ],
   "developer_may": false,
   "questions": [],
@@ -344,5 +344,20 @@
     "add-boot-entry"
   ],
   "left_out": [],
-  "notes": []
+  "notes": [],
+  "make_room": {
+    "disk": 0,
+    "free": 6442450944,
+    "needs": 27917287424,
+    "lacks": 21474836480,
+    "replace": [
+      {
+        "choice": "systems.1",
+        "value": "replace",
+        "system": "system 1 (windows)",
+        "name": null
+      }
+    ],
+    "erase": true
+  }
 }

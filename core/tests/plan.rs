@@ -697,13 +697,40 @@ fn a_named_system_is_offered_for_replacing() {
     let r = p.reasons.iter().find(|r| r.contains("disk 0 is too small")).expect("too small");
     assert!(r.contains("it has 0 B free"), "{r}");
     assert!(
-        r.contains("The disk holds Arkane Linux: replace it to make room, or erase the whole disk"),
+        r.contains("The disk holds Arkane Linux: GlassineOS can replace it to make room, or erase the whole disk, if you choose so"),
         "{r}"
     );
     let p = plan_pc("pc-arkane", &input(&[("systems.1", "replace")], &[], true));
     assert_eq!(p.status, Status::Ready, "{:?}", p.reasons);
     assert_eq!(p.systems[0].outcome, "replaced");
     assert!(render_text(&p).contains("system 1 (linux) \"Arkane Linux\": replaced"));
+}
+
+/// A refused plan for lack of room carries the ways to make it, as choices (001 FR-012g):
+/// replacing the systems on the disk, erasing it whole; neither is chosen by the plan.
+#[test]
+fn a_disk_without_room_offers_both_ways_to_make_it() {
+    let p = run("pc-arkane-refused", "pc-arkane", input(&[], &[], true));
+    assert_eq!(p.status, Status::Refused);
+    let m = p.make_room.as_ref().expect("make_room");
+    assert_eq!((m.disk, m.erase), (0, true));
+    assert_eq!(m.replace.len(), 1);
+    assert_eq!((m.replace[0].choice.as_str(), m.replace[0].value.as_str()), ("systems.1", "replace"));
+    assert_eq!(m.replace[0].name.as_deref(), Some("Arkane Linux"));
+    // Nothing is chosen for the person.
+    assert!(p.erase.is_none());
+    assert_eq!(p.systems[0].outcome, "kept and still startable");
+    // Choosing either makes the room, and the offer goes.
+    let p = run("pc-arkane-replace", "pc-arkane", input(&[("systems.1", "replace")], &[], true));
+    assert_eq!(p.status, Status::Ready);
+    assert!(p.make_room.is_none());
+    // An encrypted volume nothing names has no system to replace: only erasing is offered.
+    let p = plan_pc("pc-luks", &input(&[], &[], true));
+    let m = p.make_room.as_ref().expect("make_room");
+    assert!(m.replace.is_empty() && m.erase);
+    // Replacing one disk's system doesn't offer it again; a disk that fits offers nothing.
+    let p = plan_pc("pc-windows", &input(&[], &[], true));
+    assert!(p.make_room.is_none());
 }
 
 fn render_text(p: &glassine_installer::plan::Plan) -> String {

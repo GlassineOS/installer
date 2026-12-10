@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Image-based systems on a PC's disks (001 FR-012e): a GPT with an ESP and
 //! a btrfs root made by `mkfs.btrfs` (subvolumes, compression, symbolic
-//! links) holding Arkane Linux's arkdep layout, a default-subvolume layout
+//! links) holding an image-based layout (a deployment per subvolume), a default-subvolume layout
 //! and openSUSE's snapshots; boot entries on the ESP naming a partition by
 //! its file system ID, its partition ID or a LUKS volume's ID; and the LUKS
 //! volume itself. The files are made by the file systems' own tools and read
@@ -188,11 +188,11 @@ fn entry(title: &str, options: &str) -> Vec<(&'static str, String)> {
     vec![("loader/entries/arkane.conf", format!("title {title}\nlinux /vmlinuz\noptions {options}\n"))]
 }
 
-/// Arkane Linux: the system is a subvolume below the top level, not the
-/// default one; its os-release names it, whether the file is stored plain,
+/// A system that is a subvolume several levels below the top level, not the
+/// default one (an image-based layout); its os-release names it, whether the file is stored plain,
 /// zlib- or zstd-compressed, inline or in an extent, through a symbolic link.
 #[test]
-fn arkane_linux_is_named_from_its_deployment_subvolume() {
+fn a_nested_subvolume_system_is_named_from_its_os_release() {
     if !have_tools() {
         return;
     }
@@ -226,10 +226,10 @@ fn arkane_linux_is_named_from_its_deployment_subvolume() {
     }
 }
 
-/// An arkdep layout whose os-release can't be read is still Arkane Linux;
-/// and a partition type no system uses doesn't hide it.
+/// A btrfs whose os-release can't be read is a Linux system (by its file system) the plan
+/// can still replace, with no name: the installer names no distribution it didn't read.
 #[test]
-fn an_arkdep_layout_without_os_release_is_still_arkane() {
+fn a_btrfs_without_a_readable_os_release_is_a_linux_system_without_a_name() {
     if !have_tools() {
         return;
     }
@@ -237,8 +237,27 @@ fn an_arkdep_layout_without_os_release_is_still_arkane() {
     let src = arkdep(None, 0);
     let root = btrfs(&w, &src.0, &["--subvol", SUBVOL_ARK]);
     let e = esp(&w, &[]);
-    let (_, s) = found(&disk(&e, &root, img::BASIC));
-    assert_eq!(s[0].name.as_deref(), Some("Arkane Linux"));
+    let (f, s) = found(&disk(&e, &root, img::BASIC));
+    assert_eq!(f.partitions[1].fs.as_ref().unwrap().os, None);
+    assert_eq!((s.len(), s[0].kind.as_str(), s[0].name.clone()), (1, "linux", None));
+    assert_eq!(describe_partition(&f.partitions[1]), "btrfs file system");
+}
+
+/// The search finds a system's root down to four directories below a subvolume's top, and
+/// no further.
+#[test]
+fn the_search_for_a_root_stops_at_four_levels() {
+    if !have_tools() {
+        return;
+    }
+    for (dir, want) in [("one/two/three/four", Some("Four Deep")), ("one/two/three/four/five", None)] {
+        let w = Work::new("depth");
+        let t = tempdir::T::new();
+        put(&t.0, &format!("{dir}/etc/os-release"), "PRETTY_NAME=\"Four Deep\"\n");
+        let root = btrfs(&w, &t.0, &[]);
+        let (f, _) = found(&disk(&esp(&w, &[]), &root, img::BASIC));
+        assert_eq!(f.partitions[1].fs.as_ref().unwrap().os.as_deref(), want, "{dir}");
+    }
 }
 
 /// Fedora-style: the default subvolume is the root and /etc/os-release is a link.

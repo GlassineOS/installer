@@ -75,7 +75,7 @@
   },
   "supported": false,
   "reasons": [
-    "disk 0 is too small: GlassineOS needs 26.0 GiB there and it has 0 B free; it lacks 26.0 GiB (27917287424 bytes)"
+    "disk 0 is too small: GlassineOS needs 26.0 GiB there and it has 0 B free; it lacks 26.0 GiB (27917287424 bytes). GlassineOS can erase the whole disk to make room, if you choose so"
   ],
   "notes": [],
   "capabilities": [

@@ -269,18 +269,19 @@ texts the description provides.
   offer is refused at the plan, like any choice.
 - **FR-012e**: On a PC the check recognises the systems on the disks by what can be read
   without mounting, read-only, and names each one. A system is a partition holding a known
-  kind of system (Windows, macOS, Linux), by its partition type or file system; a btrfs file
-  system whose system lives in a subvolume (the default subvolume, `@`, `root`, openSUSE's
-  snapshots, Arkane Linux's arkdep deployments, GlassineOS's bases) is read for its
-  `os-release`, which names it, and for the layout alone where that can't be read
-  (arkdep: "Arkane Linux"). The boot entries on the disk's EFI system partitions
+  kind of system (Windows, macOS, Linux), by its partition type or file system. A btrfs file
+  system is read for the `os-release` that names its system, wherever the layout keeps it:
+  the default subvolume, the top level, or else a bounded search of the subvolumes and
+  directories below them (a few levels deep, the newest first). No layout is special: a
+  system whose `os-release` can't be read is "a Linux system", never given a name the check
+  didn't read. The boot entries on the disk's EFI system partitions
   (systemd-boot's `loader/entries`, GRUB's configuration) are evidence too: an entry names the
   partition it starts by unique partition ID or file system ID, and gives it its title. An
   encrypted (LUKS) volume is shown as "an encrypted volume, contents unknown"; it is a
   system the plan can replace only where a boot entry names it (or where its partition type
   says Linux), otherwise the person can still erase the whole disk (FR-012f). A system the
   check can't read is never assumed absent: the plan says what it doesn't know. The check
-  names a refused disk's systems and the ways to make room.
+  names a refused disk's systems and offers the ways to make room (FR-012g).
 - **FR-012f**: The person can choose, for the disk GlassineOS goes on, to erase it whole, with
   or without a recognised system on it. It is a choice of its own, never preselected, and
   the plan then makes a new partition table holding only GlassineOS's partitions (its boot
@@ -291,6 +292,14 @@ texts the description provides.
   and start nothing). It goes through the confirmation like every plan, with words that
   state the loss, and it is refused for the disk the installer runs from. The backup (FR-009)
   holds the disk first; nothing is written before the confirmation.
+- **FR-012g**: Where the disk GlassineOS goes on has no room, the check and the plan offer,
+  right there, both ways to make it as choices the person can take with one action: replace
+  the systems on the disk, and erase the whole disk (FR-012f); only erasing where the disk
+  holds no system the plan can replace. Neither is chosen for the person. Taking one
+  opens the plan that carries it, which lists what is lost, and it goes through the
+  confirmation like every plan: a replaced system is confirmed by typing its name, an erased
+  disk by typing the word "erase". The words never send the person to another program to
+  do it.
 - **FR-013**: The installation is complete only when the device has booted the first
   deployment and it has been accepted (boot 001). Until then, the installer shows the
   installation as unfinished.

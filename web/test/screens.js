@@ -261,6 +261,43 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('#install').tagName === 'A', { timeout: 5000 });
   });
 
+  // A disk without room (spec 001 FR-012g): on the check and on the plan, the ways to make room are
+  // buttons; none is chosen for the person; each opens the plan that carries it.
+  const landed = (route) => page.waitForFunction((r) => document.documentElement.dataset.ready && document.documentElement.dataset.hash === location.hash && location.hash.startsWith('#/' + r + '?'), { timeout: 15000 }, route);
+  await test('a disk without room: the check and the plan offer replacing and erasing, never preselected', async () => {
+    for (const route of ['check', 'plan']) {
+      await go(page, `#/${route}?machine=pc-arkane&developer=1`);
+      assert.ok(await page.$('#make-room'), `${route}: no way to make room`);
+      assert.match(await page.$eval('#make-room-replace', (a) => a.textContent), /Replace Arkane Linux/);
+      assert.match(await page.$eval('#make-room-erase', (a) => a.textContent), /Erase the whole disk/);
+      assert.ok(!(await page.$eval('#make-room', (x) => x.innerText)).match(/another (tool|program)|yourself/i));
+      assert.strictEqual(await page.$('#erase-disk'), null, 'the erase warning is there before the person chose it');
+    }
+    // The way on from the check: erase, then the plan that lists what is lost, then the typed word.
+    await go(page, '#/check?machine=pc-arkane&developer=1');
+    await page.click('#make-room-erase');
+    await landed('plan');
+    assert.ok(await page.$('#erase-disk'), 'the plan of the erased disk lists what is lost');
+    assert.match(await page.$eval('#erase-list', (x) => x.innerText), /Arkane Linux/);
+    assert.strictEqual(await page.$('#make-room'), null);
+    await page.click('#confirm');
+    await landed('confirm');
+    const off = () => page.$eval('#install', (b) => b.tagName === 'BUTTON' && b.disabled);
+    assert.ok(await off(), 'confirmable before the word was typed');
+    await page.type('#osname', 'erase');
+    await page.waitForFunction(() => document.querySelector('#install').tagName === 'A', { timeout: 5000 });
+    // And replacing, from the plan: confirmed by the system's name.
+    await go(page, '#/plan?machine=pc-arkane&developer=1');
+    await page.click('#make-room-replace');
+    await landed('plan');
+    assert.strictEqual(await page.$('#erase-disk'), null);
+    assert.ok(await page.$eval('#confirm', (b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true'), 'Continue is off after choosing to replace');
+    await page.click('#confirm');
+    await landed('confirm');
+    await page.type('#osname', 'Arkane Linux');
+    await page.waitForFunction(() => document.querySelector('#install').tagName === 'A', { timeout: 5000 });
+  });
+
   await test('a stop waits for the plan’s next safe stop', async () => {
     const plan = plans['pc-windows-replace'];
     const i = plan.steps.findIndex((x) => x.point_of_no_return);

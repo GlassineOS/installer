@@ -41,8 +41,7 @@ pub fn layout(r: &mut dyn ReadAt, size: u64, sector: u64) -> Result<Layout, Stri
                 disk: r,
                 start: e.start,
                 size: e.size,
-            })
-            .map(|o| o.name),
+            }),
             _ => None,
         };
         os.push(found);

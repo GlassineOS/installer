@@ -8,7 +8,7 @@
 import { html, Admonition, Actions, Page, Owed, Steps, Tick, Bang, saveJson } from '../lib/parts.js';
 import { HARDWARE, hardwareName, cap, human, CAPABILITY, ARTIFACT } from '../lib/words.js';
 import { stepViews, erase, spaceRows, splitSentence, systemView, goneSystems, stepList, backupView, suppliedState } from '../lib/model.js';
-import { EraseNote, EraseDisk } from './check.js';
+import { EraseNote, EraseDisk, MakeRoom } from './check.js';
 
 // The flow's own choices (the backup and its place), shown by BackupChoice and on Confirm.
 const FLOW_CHOICES = ['backup', 'backup-to'];
@@ -85,6 +85,13 @@ export function BackupChoice({ s }) {
 
 function Status({ s }) {
   const p = s.plan;
+  if (p.status === 'refused' && p.make_room && !p.questions.some((x) => x.answer === false)) {
+    return html`<${Admonition} kind="warning" seal="G" label="No room yet" title="The disk has no room for GlassineOS" id="refused">
+      <ul class="ins-stack">${p.reasons.map((r) => html`<li>${cap(r)}.</li>`)}</ul>
+      <p>Nothing has changed. You choose below how GlassineOS gets the room.</p>
+    </${Admonition}>
+    <${MakeRoom} s=${s} />`;
+  }
   if (p.status === 'refused') {
     const q = p.questions.find((x) => x.answer === false);
     return html`<${Admonition} kind="warning" seal="G" label="Can’t be installed" title="The plan stops here" id="refused">
@@ -200,12 +207,12 @@ export function Plan({ s }) {
   const b = backupView(s);
   const { need, got, byDevice, ok: fileOk } = suppliedState(s);
   const choices = p.choices.filter((c) => !FLOW_CHOICES.includes(c.choice));
-  const openChoices = keepOpen || gone.length > 0 || (!refused && !b.on);
+  const openChoices = keepOpen || gone.length > 0 || !!p.erase || (!refused && !b.on);
   keepOpen = false;
   const unchanged = pc ? 'the PC starts as before.' : 'the device starts its system as before.';
   const fileTag = !got ? ['Not chosen yet', 'ins-tag ins-tag--dashed'] : byDevice ? [`Chosen, ${s.m.the} refused it`, 'ins-tag ins-tag--heavy'] : fileOk ? ['Chosen and checked', 'ins-tag'] : got.check.verdict === 'fits-unknown' ? ['Chosen, not a known file', 'ins-tag ins-tag--heavy'] : ['Chosen, doesn’t fit', 'ins-tag ins-tag--heavy'];
   return html`<${Page} s=${s} step="plan" eyebrow=${refused ? 'Plan · refused, nothing was changed' : 'Plan · nothing is written yet'} title=${title}
-      lead=${refused ? `One answer decides whether ${s.m.the} can be installed.` : 'Read this once. The recommended choices are already made; nothing is written until you confirm.'}>
+      lead=${refused ? (p.make_room ? `The disk has no room for GlassineOS yet. You choose how it gets the room.` : `One answer decides whether ${s.m.the} can be installed.`) : 'Read this once. The recommended choices are already made; nothing is written until you confirm.'}>
     ${refused ? null : html`<section class="ins-card ins-card--strong" id="short">
       <span class="il-label">In short</span>
       <ul class="ins-caps">${inShort(s).map((x) => html`<li><span class=${'ins-yn ins-yn--small ' + (x.warn ? 'ins-yn--no' : 'ins-yn--yes')} aria-hidden="true">${x.warn ? html`<${Bang} />` : html`<${Tick} size=${12} />`}</span><span class="ins-caps__text">${x.text}</span></li>`)}</ul>
@@ -248,7 +255,7 @@ export function Plan({ s }) {
       </section>
     </details>` : null}
     <${Actions}
-      next=${refused ? 'Nothing more: the plan can’t go ahead without that step.'
+      next=${refused ? (p.make_room ? 'Choose how to make room above: the plan then shows everything that is lost. Nothing is written before you confirm.' : 'Nothing more: the plan can’t go ahead without that step.')
         : ready && need ? 'Provide the file the backup needs: the installer checks it, then you confirm the whole plan. Nothing is written before you confirm.'
         : ready ? `Confirm: you see the whole plan once more${b.on ? ' and choose where the backup goes' : ''}. Nothing is written before you confirm.`
         : p.status === 'needs-answers' ? 'Answer the question, then confirm.' : 'Nothing more: only a developer can go on with this plan.'}

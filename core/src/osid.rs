@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Which operating system a partition holds, from what can be read without
 //! mounting: the `os-release` of a btrfs file system whose system lives in
-//! a subvolume (the default one, or a conventional one: `@`, `root`,
-//! openSUSE's snapshots, Arkane Linux's arkdep deployments, GlassineOS's
-//! bases), and the boot entries an EFI system partition keeps (systemd-boot's
+//! a subvolume (the default one, the top level, or any directory below
+//! them found by a bounded search), and the boot entries an EFI system partition keeps (systemd-boot's
 //! `loader/entries`, GRUB's configuration) with the file system and partition
 //! IDs they name, which tie an entry to the partition it starts.
 //!
@@ -26,15 +25,6 @@ pub fn parse_os_release(text: &str) -> Option<String> {
     get("PRETTY_NAME").or_else(|| get("NAME")).or_else(|| get("ID"))
 }
 
-/// A system found in a btrfs file system.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BtrfsOs {
-    pub name: String,
-    /// The layout it was found in: `arkdep`, `snapshot`, `bases`,
-    /// `subvolume`, or `plain` (the default subvolume).
-    pub layout: &'static str,
-}
-
 fn os_release(fs: &mut Btrfs, sv: &Subvol, prefix: &str) -> Option<String> {
     for f in ["etc/os-release", "usr/lib/os-release"] {
         let p = if prefix.is_empty() { f.to_string() } else { format!("{prefix}/{f}") };
@@ -47,25 +37,43 @@ fn os_release(fs: &mut Btrfs, sv: &Subvol, prefix: &str) -> Option<String> {
     None
 }
 
-fn newest(fs: &mut Btrfs, sv: &Subvol, dir: &str) -> Vec<String> {
-    let mut v: Vec<String> = fs
+/// How deep below a subvolume's top the search looks for a system's root.
+const MAX_DEPTH: usize = 4;
+/// How many directories the search lists, in all.
+const MAX_LISTINGS: usize = 256;
+/// How many of a directory's entries the search follows (subvolumes first, the highest names first).
+const MAX_CHILDREN: usize = 24;
+/// Directories whose names say they hold no system's root: not followed (a subvolume never is skipped).
+const NOT_A_ROOT: [&str; 17] = [
+    "usr", "etc", "var", "bin", "sbin", "lib", "lib64", "proc", "sys", "dev", "run", "tmp", "boot", "home", "opt", "srv", "mnt",
+];
+
+/// The names of the directories in `dir`, in the order the search follows them: subvolumes
+/// first, then the highest names first (snapshot numbers and dated ids sort by size, ties by text).
+fn children(fs: &mut Btrfs, sv: &Subvol, dir: &str) -> Vec<String> {
+    let mut v: Vec<(bool, String)> = fs
         .list_dir(sv, dir)
         .unwrap_or_default()
         .into_iter()
         .filter(|e| e.is_dir)
-        .map(|e| e.name)
+        .map(|e| (e.subvol.is_some(), e.name))
+        .filter(|(sub, n)| *sub || !NOT_A_ROOT.contains(&n.as_str()))
         .collect();
-    // The highest names first (snapshot numbers and dated ids sort by size; ties by text).
-    v.sort_by(|a, b| match (a.parse::<u64>(), b.parse::<u64>()) {
-        (Ok(x), Ok(y)) => y.cmp(&x),
-        _ => b.cmp(a),
+    v.sort_by(|(sa, a), (sb, b)| {
+        sb.cmp(sa).then_with(|| match (a.parse::<u64>(), b.parse::<u64>()) {
+            (Ok(x), Ok(y)) => y.cmp(&x),
+            _ => b.cmp(a),
+        })
     });
-    v.truncate(4);
-    v
+    v.truncate(MAX_CHILDREN);
+    v.into_iter().map(|(_, n)| n).collect()
 }
 
-/// The operating system in a btrfs file system, if one can be read.
-pub fn btrfs_os(r: &mut dyn ReadAt) -> Option<BtrfsOs> {
+/// The name of the operating system in a btrfs file system, if one can be read: the
+/// `os-release` of the root of the default subvolume, else of the top level, else of the
+/// first directory below either (to a bounded depth and number of listings, the shallowest
+/// and the newest first) that holds one, whatever the layout it is kept in.
+pub fn btrfs_os(r: &mut dyn ReadAt) -> Option<String> {
     let mut fs = Btrfs::open(r).ok()?;
     let default = fs.default_subvol().ok().flatten();
     let top = fs.top().ok().flatten();
@@ -75,51 +83,25 @@ pub fn btrfs_os(r: &mut dyn ReadAt) -> Option<BtrfsOs> {
             subvols.push(s);
         }
     }
-    // Arkane Linux (arkdep) puts a deployment's system in `arkdep/deployments/<id>/rootfs`.
-    let mut arkdep = false;
-    for sv in &subvols {
-        if !fs.list_dir(sv, "arkdep").unwrap_or_default().is_empty() {
-            arkdep = true;
-            for id in newest(&mut fs, sv, "arkdep/deployments") {
-                if let Some(n) = os_release(&mut fs, sv, &format!("arkdep/deployments/{id}/rootfs")) {
-                    let name = if n.to_ascii_lowercase().contains("arkane") {
-                        n
-                    } else {
-                        format!("{n} (arkdep)")
-                    };
-                    return Some(BtrfsOs { name, layout: "arkdep" });
-                }
-            }
-        }
-    }
-    if arkdep {
-        return Some(BtrfsOs {
-            name: "Arkane Linux".into(),
-            layout: "arkdep",
-        });
-    }
     for sv in &subvols {
         if let Some(name) = os_release(&mut fs, sv, "") {
-            return Some(BtrfsOs { name, layout: "plain" });
+            return Some(name);
         }
     }
-    for sv in &subvols {
-        for p in ["@", "@root", "root", "rootfs", "os"] {
-            if let Some(name) = os_release(&mut fs, sv, p) {
-                return Some(BtrfsOs { name, layout: "subvolume" });
-            }
+    let mut queue: std::collections::VecDeque<(usize, String, usize)> = (0..subvols.len()).map(|i| (i, String::new(), 0)).collect();
+    let mut listed = 0;
+    while let Some((i, dir, depth)) = queue.pop_front() {
+        if !dir.is_empty()
+            && let Some(name) = os_release(&mut fs, &subvols[i], &dir)
+        {
+            return Some(name);
         }
-        for dir in ["@/.snapshots", ".snapshots"] {
-            for id in newest(&mut fs, sv, dir) {
-                if let Some(name) = os_release(&mut fs, sv, &format!("{dir}/{id}/snapshot")) {
-                    return Some(BtrfsOs { name, layout: "snapshot" });
-                }
-            }
+        if depth >= MAX_DEPTH || listed >= MAX_LISTINGS {
+            continue;
         }
-        for id in newest(&mut fs, sv, "bases") {
-            if let Some(name) = os_release(&mut fs, sv, &format!("bases/{id}")) {
-                return Some(BtrfsOs { name, layout: "bases" });
-            }
+        listed += 1;
+        for c in children(&mut fs, &subvols[i], &dir) {
+            queue.push_back((i, if dir.is_empty() { c } else { format!("{dir}/{c}") }, depth + 1));
         }
     }
     None
