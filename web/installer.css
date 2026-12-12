@@ -181,3 +181,24 @@ html, body { margin: 0; }
 /* ---------- The page itself ---------- */
 body { background: var(--v-desk, var(--paper)); color: var(--ink); }
 .ins .il-btn:disabled:not(.ins-primary) { color: var(--ink-soft); box-shadow: inset 0 0 0 1.5px var(--rule); cursor: not-allowed; }
+
+/* ---------- Scrapbook ----------
+   A pencil goes round the boxes and along the rules, as in bundle.css: the pictures
+   (--pencil-*) are the tokens', a state keeps its shape (pressed hard, dashed, faint). */
+:is([data-theme="scrapbook-paper"], [data-theme="scrapbook-night"]) .ins-desk { background: radial-gradient(circle, color-mix(in srgb, var(--rule) 60%, var(--paper)) 0.9px, transparent 1.3px) 0 0 / 22px 22px, var(--paper); }
+[data-theme="scrapbook-eink"] .ins-desk { background: var(--paper); }
+[data-theme^="scrapbook"] .ins-sheet { background: var(--paper); }
+[data-theme^="scrapbook"] :is(.ins-sheet, .ins-card, .ins-fate section) { border: 0 solid transparent; border-image: var(--pencil-card) 33 / 33px / 3px stretch; box-shadow: none; outline: 0; border-radius: var(--v-card-radius); }
+[data-theme^="scrapbook"] :is(.ins-card--warn, .ins-fate section[data-kind="replace"]) { border-image-source: var(--pencil-heavy); box-shadow: none; }
+[data-theme^="scrapbook"] .ins-fate section[data-kind="create"] { border-image: var(--pencil-dash) 19 / 19px / 3px round; outline: 0; }
+[data-theme^="scrapbook"] :is(.ins-head__machine, .ins-choice, .ins-field input[type="text"]) { border: 0 solid transparent; border-image: var(--pencil-btn) 19 / 19px / 3px stretch; box-shadow: none; }
+[data-theme^="scrapbook"] .ins-choice:has(input:checked) { border-image: var(--pencil-heavy) 33 / 33px / 3px stretch; background: var(--highlight); box-shadow: none; }
+[data-theme^="scrapbook"] .ins-tag { border: 0 solid transparent; border-image: var(--pencil-chip) 13 / 13px / 3px stretch; box-shadow: none; }
+[data-theme^="scrapbook"] .ins-tag--soft { border-image-source: var(--pencil-chip-soft); }
+[data-theme^="scrapbook"] .ins-tag--dashed { border-image: var(--pencil-dash) 19 / 13px / 3px round; outline: 0; }
+[data-theme^="scrapbook"] .ins-tag--heavy { border-image-source: var(--pencil-chip-thick); }
+[data-theme^="scrapbook"] :is(.ins-caps li, .ins-plan > li, .ins-items li):not(:last-child) { border-bottom: 2px solid transparent; border-image: var(--pencil-line-soft) 0 0 4 0 / 0 0 4px 0 stretch; }
+[data-theme^="scrapbook"] .ins-steps { border-bottom: 2px solid transparent; border-image: var(--pencil-line) 0 0 6 0 / 0 0 6px 0 / 2px stretch; }
+[data-theme^="scrapbook"] .ins-actions { border-top: 2px solid transparent; border-image: var(--pencil-line) 6 0 0 0 / 6px 0 0 0 / 2px stretch; }
+[data-theme^="scrapbook"] .ins-steps [data-state="current"] .ins-steps__name { border-radius: 0; background: var(--pencil-mark) 0 0 / 100% 100% no-repeat; }
+[data-theme^="scrapbook"] .ins-plan > li[data-state="current"] { border-radius: var(--v-card-radius); }

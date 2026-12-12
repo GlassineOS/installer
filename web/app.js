@@ -152,7 +152,7 @@ async function openSession(route, q) {
 }
 
 function theme(q) {
-  const voice = ['white', 'editorial', 'stationery'].includes(q.get('voice')) ? q.get('voice') : 'white';
+  const voice = ['white', 'editorial', 'stationery', 'scrapbook'].includes(q.get('voice')) ? q.get('voice') : 'white';
   const scheme = ['paper', 'night', 'eink'].includes(q.get('scheme')) ? q.get('scheme') : 'paper';
   const pen = ['1', '2', '3'].includes(q.get('pen')) ? q.get('pen') : '1';
   document.documentElement.dataset.theme = `${voice}-${scheme}`;

@@ -12,5 +12,9 @@
 @font-face { font-family: "Source Serif 4"; font-style: italic; font-weight: 400 600; font-display: block; src: url("sourceserif4/SourceSerif4-Italic.woff2") format("woff2"); }
 @font-face { font-family: "EB Garamond"; font-style: normal; font-weight: 400 600; font-display: block; src: url("ebgaramond/EBGaramond.woff2") format("woff2"); }
 @font-face { font-family: "EB Garamond"; font-style: italic; font-weight: 400 500; font-display: block; src: url("ebgaramond/EBGaramond-Italic.woff2") format("woff2"); }
+@font-face { font-family: "Nunito"; font-style: normal; font-weight: 400 700; font-display: block; src: url("nunito/Nunito.woff2") format("woff2"); }
+@font-face { font-family: "Nunito"; font-style: italic; font-weight: 400 600; font-display: block; src: url("nunito/Nunito-Italic.woff2") format("woff2"); }
+@font-face { font-family: "Shantell Sans"; font-style: normal; font-weight: 400 700; font-display: block; src: url("shantellsans/ShantellSans.woff2") format("woff2"); }
+@font-face { font-family: "Shantell Sans"; font-style: italic; font-weight: 400 600; font-display: block; src: url("shantellsans/ShantellSans-Italic.woff2") format("woff2"); }
 @font-face { font-family: "Kalam"; font-style: normal; font-weight: 400; font-display: block; src: url("kalam/Kalam-Regular.woff2") format("woff2"); }
 @font-face { font-family: "Kalam"; font-style: normal; font-weight: 700; font-display: block; src: url("kalam/Kalam-Bold.woff2") format("woff2"); }

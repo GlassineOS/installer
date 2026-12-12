@@ -187,7 +187,7 @@ async function main() {
     await ready(o.page);
     for (const [w, h] of [[1280, 1000], [960, 700], [1920, 1280]]) {
       await o.page.setViewport({ width: w, height: h });
-      for (const theme of ['white-paper', 'editorial', 'stationery']) {
+      for (const theme of ['white-paper', 'editorial', 'stationery', 'scrapbook-paper']) {
         await go(o.page, '#/plan?plan=noteair-cable-yes');
         await o.page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
         const rows = await o.page.evaluate(() => {
