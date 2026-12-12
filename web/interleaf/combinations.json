@@ -243,6 +243,87 @@
     "data-theme": "stationery-eink",
     "data-pen": "3"
    }
+  },
+  {
+   "voice": "scrapbook",
+   "scheme": "paper",
+   "pen": 1,
+   "attributes": {
+    "data-theme": "scrapbook-paper",
+    "data-pen": "1"
+   }
+  },
+  {
+   "voice": "scrapbook",
+   "scheme": "paper",
+   "pen": 2,
+   "attributes": {
+    "data-theme": "scrapbook-paper",
+    "data-pen": "2"
+   }
+  },
+  {
+   "voice": "scrapbook",
+   "scheme": "paper",
+   "pen": 3,
+   "attributes": {
+    "data-theme": "scrapbook-paper",
+    "data-pen": "3"
+   }
+  },
+  {
+   "voice": "scrapbook",
+   "scheme": "night",
+   "pen": 1,
+   "attributes": {
+    "data-theme": "scrapbook-night",
+    "data-pen": "1"
+   }
+  },
+  {
+   "voice": "scrapbook",
+   "scheme": "night",
+   "pen": 2,
+   "attributes": {
+    "data-theme": "scrapbook-night",
+    "data-pen": "2"
+   }
+  },
+  {
+   "voice": "scrapbook",
+   "scheme": "night",
+   "pen": 3,
+   "attributes": {
+    "data-theme": "scrapbook-night",
+    "data-pen": "3"
+   }
+  },
+  {
+   "voice": "scrapbook",
+   "scheme": "eink",
+   "pen": 1,
+   "attributes": {
+    "data-theme": "scrapbook-eink",
+    "data-pen": "1"
+   }
+  },
+  {
+   "voice": "scrapbook",
+   "scheme": "eink",
+   "pen": 2,
+   "attributes": {
+    "data-theme": "scrapbook-eink",
+    "data-pen": "2"
+   }
+  },
+  {
+   "voice": "scrapbook",
+   "scheme": "eink",
+   "pen": 3,
+   "attributes": {
+    "data-theme": "scrapbook-eink",
+    "data-pen": "3"
+   }
   }
  ]
 }

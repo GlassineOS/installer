@@ -4,7 +4,7 @@
 /* Interleaf — component styles.
    Colours, spacing, radii and shadows come from tokens.css.
    The VOICE (type, edges, rules, numbering) is selected by the theme id prefix:
-   white-*, editorial-*, stationery-*. Anything else (eink) uses White. */
+   white-*, editorial-*, stationery-*, scrapbook-*. Anything else (eink) uses White. */
 
 :root, [data-theme] {
   --v-text: var(--font-plex);
@@ -63,6 +63,23 @@
   --v-bar-bg: var(--leather-dark); --v-bar-fg: var(--gilt); --v-bar-rule: 0 solid transparent;
   --v-desk: var(--accent);
 }
+[data-theme^="scrapbook"] {
+  --v-text: var(--font-round); --v-head: var(--font-marker); --v-label: var(--font-marker); --v-note: var(--font-marker);
+  --v-body: 18px; --v-lh: 1.62;
+  --v-h1: 45px; --v-h1-w: 700; --v-h1-ls: -0.01em; --v-h2: 28px; --v-h2-w: 700; --v-h2-ls: 0;
+  --v-label-size: 14.5px; --v-label-w: 600; --v-label-case: none; --v-label-ls: 0.01em; --v-label-color: var(--accent);
+  --v-note-size: 18px; --v-note-style: italic; --v-note-tilt: -2deg;
+  /* the edges here are what a page's own boxes get; the components' are drawn with the pencil (below) */
+  --v-ui-radius: 14px 11px 15px 10px; --v-card-radius: 20px 15px 22px 13px;
+  --v-ui-edge: inset 0 0 0 2px var(--ink);
+  --v-card-edge: inset 0 0 0 2px var(--ink);
+  --v-title-rule: 0 solid transparent;
+  --v-row-rule: 2px dotted var(--rule);
+  --v-table-head: var(--stroke-marker) var(--ink);
+  --v-link-bg: none; --v-link-deco: none; --v-link-deco-color: var(--pen);
+  --v-bar-bg: var(--kraft); --v-bar-rule: 0 solid transparent;
+  --v-desk: var(--kraft);
+}
 
 /* ---------- Page & type ---------- */
 .il-page { background: var(--paper); color: var(--ink); font-family: var(--v-text); font-size: var(--v-body); line-height: var(--v-lh); }
@@ -115,6 +132,12 @@
 .il-btn { min-height: 44px; padding: 0 var(--space-4); border: 0; border-radius: var(--v-ui-radius); background: var(--paper); color: var(--ink); box-shadow: var(--v-ui-edge); font-family: var(--v-label); font-size: var(--v-label-size); font-weight: var(--v-label-w); text-transform: var(--v-label-case); font-variant: var(--v-label-variant); letter-spacing: var(--v-label-ls); cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-2); }
 [data-theme^="editorial"] .il-btn { background: transparent; }
 .il-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+/* Disabled (Button): dim label, no fill and no edge, a dashed dim outline; the same size as enabled.
+   The theme prefix outweighs the voices' own .il-btn rules and a primary button's fill. */
+:root .il-btn:is(:disabled, [aria-disabled="true"]), :root .il-btn:is(:disabled, [aria-disabled="true"])[aria-pressed="true"] {
+  box-sizing: border-box; padding: 0 calc(var(--space-4) - 1.5px); border: 1.5px dashed var(--dim);
+  background: transparent; color: var(--dim); box-shadow: none; cursor: not-allowed; }
+.il-btn-reason { color: var(--ink-soft); font-family: var(--v-text); font-size: 0.875em; }
 .il-swatch { width: 26px; height: 18px; position: relative; display: inline-block; }
 .il-swatch::before { content: ""; position: absolute; left: 0; bottom: 1px; width: 18px; height: 9px; border-radius: 3px; background: var(--sw-hl, var(--highlight)); transform: rotate(-4deg); }
 .il-swatch::after { content: ""; position: absolute; right: 0; top: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--sw-pen, var(--accent)); box-shadow: 0 0 0 1px var(--ink); }
@@ -189,6 +212,13 @@
 [data-theme^="stationery"] .il-code { border-radius: var(--radius-paper); box-shadow: 0 0 0 1px rgba(40, 25, 10, 0.3), 0 3px 6px rgba(0, 0, 0, 0.15); background: var(--paper); }
 [data-theme^="stationery"] .il-code__head { border-bottom: 2px solid var(--index-red); }
 [data-theme^="stationery"] .il-code pre { padding: 0 0 14px; line-height: 28px; background: repeating-linear-gradient(180deg, transparent 0 27px, var(--index-line) 27px 28px), var(--paper); }
+/* Changed lines (a diff): told apart by a sign, weight and a strike, never by colour alone. */
+.il-code .add, .il-code .del { position: relative; padding-left: 36px; }
+.il-code .add::before, .il-code .del::before { position: absolute; left: 14px; font-weight: 600; }
+.il-code .add { font-weight: 600; box-shadow: inset 4px 0 0 var(--ink); }
+.il-code .add::before { content: "+"; }
+.il-code .del { color: var(--ink-soft); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.il-code .del::before { content: "\2212"; text-decoration: none; }
 
 /* ---------- Table ---------- */
 .il-table-wrap { overflow-x: auto; }
@@ -235,6 +265,142 @@
 [data-theme^="stationery"] .il-footer a { color: var(--on-accent); }
 [data-theme^="stationery"] .il-footer a:hover { color: var(--gilt); }
 
+/* ---------- Chip ----------
+   A short state label beside a name (a session's state, a check, a count). The state is told
+   by the edge and by a word, never by the fill alone: solid = holds, dashed = moving,
+   heavy = waits for someone, double = sent up, soft = over. */
+.il-chip { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 26px; padding: 0 var(--space-2); box-sizing: border-box; border: 1.5px solid var(--ink); border-radius: var(--radius-pill); background: var(--paper); color: var(--ink); font-family: var(--font-mono); font-size: 12px; font-weight: 600; letter-spacing: 0.02em; line-height: 1.2; white-space: nowrap; vertical-align: middle; }
+.il-chip svg { flex: none; width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.il-chip__sub { font-weight: 400; }
+.il-chip--moving { border-style: dashed; }
+.il-chip--waits { border-width: 2.5px; background: var(--highlight); }
+.il-chip--up { border-width: 3.5px; border-style: double; }
+.il-chip--over { border-width: 1px; border-color: var(--rule); background: var(--sheet); color: var(--ink-soft); }
+.il-chip--lg { min-height: 34px; padding: 0 var(--space-3); font-size: 14px; }
+[data-theme^="editorial"] .il-chip { border-radius: var(--radius-none); border-width: 1px; font-family: var(--font-serif); font-size: 15px; font-weight: 400; font-variant: small-caps; text-transform: lowercase; letter-spacing: 0.06em; }
+[data-theme^="editorial"] .il-chip--waits { border-width: 2px; }
+[data-theme^="editorial"] .il-chip--up { border-width: 3px; }
+[data-theme^="editorial"] .il-chip--lg { font-size: 17px; }
+[data-theme^="stationery"] .il-chip { border-radius: var(--radius-chip); border-width: 1px; border-color: var(--gold); font-family: var(--font-garamond); font-size: 16px; font-weight: 500; font-variant: small-caps; text-transform: lowercase; letter-spacing: 0.08em; }
+[data-theme^="stationery"] .il-chip--waits { border-width: 2px; border-color: var(--ink); }
+[data-theme^="stationery"] .il-chip--up { border-width: 3px; border-color: var(--ink); }
+[data-theme^="stationery"] .il-chip--over { border-color: var(--rule); }
+[data-theme^="stationery"] .il-chip--lg { font-size: 18px; }
+
+/* ---------- Dialog ----------
+   A modal question over the page: one title, what it changes, and two or three answers.
+   The page behind is dimmed; on e-ink it is covered by one flat grey (no translucency). */
+.il-dialog-scrim { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: var(--space-8) var(--space-4); box-sizing: border-box; overflow-y: auto; background: color-mix(in srgb, var(--grey-0) 45%, transparent); }
+[data-theme="eink"] .il-dialog-scrim, [data-theme="white-eink"] .il-dialog-scrim, [data-theme="editorial-eink"] .il-dialog-scrim, [data-theme="stationery-eink"] .il-dialog-scrim, [data-theme="scrapbook-eink"] .il-dialog-scrim { background: var(--shade); }
+.il-dialog { width: 100%; max-width: 640px; display: flex; flex-direction: column; box-sizing: border-box; background: var(--paper); color: var(--ink); border-radius: var(--v-card-radius); box-shadow: var(--v-card-edge); font-family: var(--v-text); font-size: var(--v-body); line-height: var(--v-lh); }
+.il-dialog__head { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-5) var(--space-6) var(--space-4); border-bottom: var(--v-title-rule); }
+.il-dialog__title { margin: 0; font-family: var(--v-head); font-size: calc(var(--v-h2) * 0.85); font-weight: var(--v-h2-w); font-variant: var(--v-h2-variant); letter-spacing: var(--v-h2-ls); line-height: 1.2; text-wrap: balance; }
+.il-dialog__body { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-6); }
+.il-dialog__body p { margin: 0; }
+.il-dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); padding: var(--space-4) var(--space-6) var(--space-5); border-top: var(--v-row-rule); }
+.il-btn--primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+[data-theme^="editorial"] .il-btn--primary { background: var(--accent); }
+[data-theme^="stationery"] .il-dialog { border-radius: var(--radius-paper); box-shadow: var(--card-stack); }
+@media (max-width: 560px) {
+  .il-dialog-scrim { padding: var(--space-4); }
+  .il-dialog__head, .il-dialog__body { padding-left: var(--space-4); padding-right: var(--space-4); }
+  .il-dialog__actions { flex-direction: column-reverse; align-items: stretch; padding-left: var(--space-4); padding-right: var(--space-4); }
+  .il-dialog__actions .il-btn { justify-content: center; }
+}
+
+/* ---------- Card ----------
+   A surface of the page with the voice's edge, for what is no component of its own. */
+.il-card { background: var(--paper); color: var(--ink); border-radius: var(--v-card-radius); box-shadow: var(--v-card-edge); }
+
+/* ---------- Scrapbook ----------
+   Drawn by hand, all of it: a pencil goes round the boxes and along the rules, a highlighter
+   swipes over headings, labels sit on washi tape, kraft card is cut with scissors. The pencil's
+   pictures (--pencil-*) are tokens.css's: the corners of a box keep their size and its sides are
+   stretched along the line. The line may leave its box by 3px; nothing else moves. */
+[data-theme^="scrapbook"] :is(.il-card, .il-page-card, .il-dialog, .il-cogmenu, .il-popover, .il-sheet, .il-code, .il-btn, .il-search, .il-cogmenu__switch, .il-iconbtn, summary) { border: 0 solid transparent; box-shadow: none; }
+[data-theme^="scrapbook"] :is(.il-card, .il-page-card, .il-dialog, .il-cogmenu, .il-popover, .il-sheet, .il-code, .il-admonition) { border-style: solid; border-image: var(--pencil-card) 33 / 33px / 3px stretch; }
+[data-theme^="scrapbook"] :is(.il-btn, .il-search, .il-agenda__ev, .il-verified), [data-theme^="scrapbook"] .il-details > summary { border-style: solid; border-image: var(--pencil-btn) 19 / 19px / 3px stretch; }
+[data-theme^="scrapbook"] .il-btn:nth-child(even) { border-image-source: var(--pencil-btn-2); }
+:root[data-theme^="scrapbook"] .il-btn:is(:disabled, [aria-disabled="true"]), [data-theme^="scrapbook"] .il-btn.il-btn:is(:disabled, [aria-disabled="true"]) { border-style: solid; border-image: var(--pencil-dash-dim) 19 / 19px / 3px round; }
+[data-theme^="scrapbook"] .il-agenda__ev.is-ghost { border-style: solid; border-image: var(--pencil-dash) 19 / 19px / 3px round; }
+[data-theme^="scrapbook"] .il-iconbtn[aria-expanded="true"] { box-shadow: none; border-image: var(--pencil-btn) 19 / 19px / 3px stretch; }
+[data-theme^="scrapbook"] :is(.il-chip, .il-morelist__tick, .il-cogmenu__switch), [data-theme^="scrapbook"] .il-agenda__allday > span { border-style: solid; border-image: var(--pencil-chip) 13 / 13px / 3px stretch; }
+[data-theme^="scrapbook"] .il-morelist__tick { border-image-width: 9px; }
+/* a chip's state is its edge: dashed, gone over twice, two lines, faint */
+[data-theme^="scrapbook"] .il-chip--moving { border-image: var(--pencil-dash) 19 / 13px / 3px round; }
+[data-theme^="scrapbook"] .il-chip--waits { border-image-source: var(--pencil-chip-thick); }
+[data-theme^="scrapbook"] .il-chip--up { border-image-source: var(--pencil-chip-two); min-height: 32px; padding: 0 10px; }
+[data-theme^="scrapbook"] .il-chip--over { border-image-source: var(--pencil-chip-soft); }
+[data-theme^="scrapbook"] .il-chip { border-radius: 9px 8px 10px 8px; font-family: var(--font-marker); font-size: 13.5px; letter-spacing: 0; }
+[data-theme^="scrapbook"] .il-chip--lg { font-size: 15.5px; }
+[data-theme^="scrapbook"] .il-inkfield__text { border: 0 solid transparent; box-shadow: none; border-image: var(--pencil-chip) 13 / 13px / 3px stretch; }
+/* rules along an edge */
+/* room between the pen's line and the pencil's */
+[data-theme^="scrapbook"] .il-agenda__ev { padding: 7px 12px 0; }
+[data-theme^="scrapbook"] .il-agenda__allday > span { min-height: 32px; padding: 0 12px; }
+[data-theme^="scrapbook"] .il-details > summary { padding-inline: 16px; }
+[data-theme^="scrapbook"] .il-code > pre { margin-inline: 6px; }
+[data-theme^="scrapbook"] .il-agenda__now { border-top-color: transparent; border-image: var(--pencil-line) 6 0 0 0 / 6px 0 0 0 / 2px stretch; }
+[data-theme^="scrapbook"] :is(.il-dialog__actions, .il-cogmenu__row, .il-popover__row + .il-popover__row) { border-top: 2px solid transparent; border-image: var(--pencil-line-soft) 4 0 0 0 / 4px 0 0 0 stretch; }
+[data-theme^="scrapbook"] :is(.il-morelist > li, .il-agenda__allday, .il-popover__head, .il-popover__fact) { border-bottom: 2px solid transparent; border-image: var(--pencil-line-soft) 0 0 4 0 / 0 0 4px 0 stretch; }
+[data-theme^="scrapbook"] .il-inkfield__line { padding-bottom: 4px; border-bottom: 1px solid transparent; border-image: var(--pencil-line-soft) 0 0 4 0 / 0 0 4px 0 stretch; }
+[data-theme^="scrapbook"] .il-agenda__hour { border-top: 1px solid transparent; border-image: var(--pencil-line-soft) 4 0 0 0 / 4px 0 0 0 stretch; }
+[data-theme^="scrapbook"] .il-code__head { border-bottom: 2px solid transparent; border-image: var(--pencil-line) 0 0 6 0 / 0 0 6px 0 / 2px stretch; }
+[data-theme^="scrapbook"] .il-table :is(thead tr, tbody tr:last-child td) { border-bottom-color: transparent; }
+[data-theme^="scrapbook"] .il-table td { border-bottom-color: transparent; }
+[data-theme^="scrapbook"] .il-table tbody tr { background: var(--pencil-line-soft) 0 100% / 100% 4px no-repeat; }
+[data-theme^="scrapbook"] .il-table :is(thead tr, tbody tr:last-child) { background: var(--pencil-line) 0 100% / 100% 6px no-repeat; }
+/* the squiggle under a title */
+[data-theme^="scrapbook"] :is(.il-title-block, .il-dialog__head)::after { content: ""; height: 14px; background: var(--decor-rule); -webkit-mask: var(--pencil-squiggle) 0 50% / 1440px 14px repeat-x; mask: var(--pencil-squiggle) 0 50% / 1440px 14px repeat-x; }
+[data-theme^="scrapbook"] :is(.il-title-block, .il-dialog__head) { padding-bottom: 0; }
+/* the page is a dotted notebook; cards, dialogs and labels are plain paper on it (and e-ink stays plain) */
+:is([data-theme="scrapbook-paper"], [data-theme="scrapbook-night"]) .il-page, .il-page:is([data-theme="scrapbook-paper"], [data-theme="scrapbook-night"]) { background: radial-gradient(circle, color-mix(in srgb, var(--rule) 60%, var(--paper)) 0.9px, transparent 1.3px) 0 0 / 22px 22px, var(--paper); }
+/* the markers take turns: headings, their numerals and the pages' cards each get the next hue */
+[data-theme^="scrapbook"] .il-h2 { --hue: var(--decor-sun); }
+[data-theme^="scrapbook"] :is(.il-h2:nth-of-type(5n + 2), :nth-child(5n + 2) > .il-h2:first-child) { --hue: var(--decor-leaf); }
+[data-theme^="scrapbook"] :is(.il-h2:nth-of-type(5n + 3), :nth-child(5n + 3) > .il-h2:first-child) { --hue: var(--decor-sky); }
+[data-theme^="scrapbook"] :is(.il-h2:nth-of-type(5n + 4), :nth-child(5n + 4) > .il-h2:first-child) { --hue: var(--decor-clay); }
+[data-theme^="scrapbook"] :is(.il-h2:nth-of-type(5n + 5), :nth-child(5n + 5) > .il-h2:first-child) { --hue: var(--decor-plum); }
+/* a swipe of the highlighter under a heading, its numeral a round sticker */
+[data-theme^="scrapbook"] .il-h2 { width: fit-content; max-width: 100%; isolation: isolate; }
+[data-theme^="scrapbook"] .il-h2::after { content: ""; position: absolute; z-index: -1; left: 1em; right: -0.4em; bottom: -0.04em; height: 0.56em; background: color-mix(in srgb, var(--hue) 62%, var(--paper)); -webkit-mask: var(--pencil-swipe) 0 0 / 100% 100% no-repeat; mask: var(--pencil-swipe) 0 0 / 100% 100% no-repeat; }
+[data-theme="scrapbook-night"] .il-h2::after { background: color-mix(in srgb, var(--hue) 38%, var(--paper)); }
+[data-theme^="scrapbook"] .il-h2::before { font-family: var(--font-marker); font-size: 0.72em; width: 1.75em; height: 1.7em; border: 0; background: var(--hue); color: var(--decor-line); }
+[data-theme^="scrapbook"] :is(.il-mark, .il-nav a[aria-current="page"]) { border-radius: 0; background: var(--pencil-mark) 0 0 / 100% 100% no-repeat; }
+[data-theme^="scrapbook"] .il-code .hl { margin: 0 6px; padding: 0 12px; background: var(--pencil-mark) 0 0 / 100% 100% no-repeat; }
+[data-theme^="scrapbook"] .il-mark { padding: 0.08em 0.35em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+[data-theme^="scrapbook"] .il-link { padding: 0 1px 4px; background: var(--pencil-under) 0 100% / 240px 7px repeat-x; }
+[data-theme^="scrapbook"] .il-link:hover { text-decoration: none; padding-bottom: 7px; background-size: 240px 10px; }
+[data-theme^="scrapbook"] .il-code-inline { border-radius: 7px 5px 8px 5px; }
+/* the bar and the footer are kraft card, their inner edge cut in scallops out of their own
+   height: the page around them stays where it is in the other voices */
+[data-theme^="scrapbook"] :is(.il-header, .il-footer) { position: relative; isolation: isolate; background: none; }
+[data-theme^="scrapbook"] :is(.il-header, .il-footer)::before, [data-theme^="scrapbook"] :is(.il-header, .il-footer)::after { content: ""; position: absolute; z-index: -1; left: 0; right: 0; background: var(--kraft); pointer-events: none; }
+[data-theme^="scrapbook"] .il-header::before { top: 0; bottom: 8px; }
+[data-theme^="scrapbook"] .il-footer::before { top: 8px; bottom: 0; }
+[data-theme^="scrapbook"] :is(.il-header, .il-footer)::after { height: 9px; -webkit-mask: var(--pencil-scallops) 0 100% / 240px 9px round no-repeat; mask: var(--pencil-scallops) 0 100% / 240px 9px round no-repeat; }
+[data-theme^="scrapbook"] .il-header::after { bottom: 0; }
+[data-theme^="scrapbook"] .il-footer::after { top: 0; transform: scaleY(-1); }
+[data-theme^="scrapbook"] .il-brand { font-weight: 700; }
+[data-theme^="scrapbook"] .il-drawer { background: var(--kraft); }
+[data-theme^="scrapbook"] .il-sheet { padding: var(--space-8); border-radius: var(--v-card-radius); }
+@media (max-width: 720px) { [data-theme^="scrapbook"] .il-sheet { padding: var(--space-5) var(--space-4); } }
+/* labels: a strip of washi tape, torn at both ends */
+[data-theme^="scrapbook"] .il-admonition { border-radius: var(--v-card-radius); box-shadow: none; background: var(--paper); }
+[data-theme^="scrapbook"] .il-admonition__label { top: -17px; padding: 5px 18px; border: 0; border-radius: 0; font-family: var(--font-marker); font-size: 14.5px; letter-spacing: 0.01em; text-transform: none; clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 17%, 100% 34%, calc(100% - 4px) 50%, 100% 67%, calc(100% - 6px) 84%, 100% 100%, 0 100%, 5px 84%, 0 67%, 4px 50%, 0 34%, 6px 17%); }
+[data-theme^="scrapbook"] .il-admonition__label { background: var(--decor-sun); color: var(--decor-line); }
+[data-theme^="scrapbook"] .il-admonition--tip .il-admonition__label { background: var(--decor-leaf); }
+[data-theme^="scrapbook"] .il-admonition--note { background: var(--sheet); }
+[data-theme^="scrapbook"] .il-admonition--note .il-admonition__label { background: var(--decor-sky); transform: rotate(-1deg); }
+[data-theme^="scrapbook"] .il-admonition--tip { border-image: var(--pencil-dash) 19 / 19px / 3px round; }
+[data-theme^="scrapbook"] .il-admonition--danger { border-image-source: var(--pencil-heavy); }
+[data-theme^="scrapbook"] .il-admonition--danger .il-admonition__label { background: var(--pen); color: var(--on-accent); }
+[data-theme^="scrapbook"] .il-verified { border-width: 2px; border-radius: 14px 11px 15px 10px; font-family: var(--font-marker); font-size: 14.5px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+[data-theme^="scrapbook"] .il-verified--untested { border-image: var(--pencil-dash) 19 / 19px / 3px round; }
+[data-theme^="scrapbook"] .il-note::before { content: "\2665\FE0E  "; font-style: normal; }
+[data-theme^="scrapbook"] .il-page-card strong { font-size: 18px; font-weight: 700; }
+[data-theme^="scrapbook"] .il-minimonth__d[aria-current="date"] > span { box-shadow: none; background: var(--pencil-ring) center / 28px 28px no-repeat; }
+
 @media (prefers-reduced-motion: reduce) { .il-page * { transition: none !important; } }
 
 /* ---------- E-ink ----------
@@ -245,6 +411,8 @@
    Paper gradient's hard stop draws it) */
 [data-theme="eink"], [data-theme="white-eink"] { --v-link-bg: none; }
 [data-theme="eink"] .il-link, [data-theme="white-eink"] .il-link { box-shadow: inset 0 -0.5em 0 var(--highlight); }
+/* Scrapbook: the swipe under a heading in the highlighter's grey */
+[data-theme="scrapbook-eink"] .il-h2::after { background: var(--highlight); }
 /* Stationery: flat lips for the translucent ones, no drop shadow, no index-card lines
    (patterns switch off on e-ink), the stamp's inner ring as an outline */
 [data-theme="stationery-eink"] { --v-ui-edge: 0 0 0 1px var(--gilt), 0 2px 0 var(--shade); }
@@ -253,3 +421,135 @@
 [data-theme="stationery-eink"] .il-verified::before { background: none; outline: 1px solid var(--gold); outline-offset: -6px; }
 [data-theme="stationery-eink"] .il-code { box-shadow: 0 0 0 1px var(--rule); }
 [data-theme="stationery-eink"] .il-code pre { background: var(--paper); }
+
+/* ---------- Planner parts (designs/planner): Agenda, Ink field, More list, Mini month, Cog menu.
+   The ink is the person's own handwriting in pen; everything the program writes is ink or
+   ink-soft. Rules and edges tell parts apart, never a fill alone. ---------- */
+
+/* Ink field: ruled lines with ink on them; the last one stays empty; text mode is a plain field. */
+.il-inkfield { display: flex; flex-direction: column; font-family: var(--v-text); color: var(--ink); }
+.il-inkfield__line { min-height: 34px; display: flex; align-items: flex-end; gap: var(--space-2); padding: 0 var(--space-2) 4px; border-bottom: 1px dotted var(--rule); }
+.il-inkfield__ink { font-family: var(--font-hand); font-size: 19px; line-height: 1.1; color: var(--pen); }
+.il-inkfield__ink .is-set { font-family: var(--font-hand); font-weight: 400; letter-spacing: 0.01em; }
+.il-inkfield__line.is-empty .il-inkfield__ink::after { content: "\00a0"; }
+.il-inkfield__text { flex: 1; min-height: 28px; padding: 0 var(--space-2); border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--paper); color: var(--ink); font: 400 15px/1 var(--v-text); }
+.il-inkfield__label { font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); }
+
+/* More list: rows under rules, one empty row kept, a quiet "+n more" that opens the whole list. */
+.il-morelist { margin: 0; padding: 0; list-style: none; font-family: var(--v-text); color: var(--ink); }
+.il-morelist > li { min-height: 34px; display: flex; align-items: flex-end; gap: var(--space-2); padding: 0 var(--space-2) 4px; border-bottom: var(--v-row-rule); }
+.il-morelist__tick { flex: none; width: 16px; height: 16px; margin-bottom: 2px; border: 1.5px solid var(--ink); border-radius: 3px; }
+[data-theme^="stationery"] .il-morelist__tick { border-radius: 50%; border-width: 1px; }
+.il-morelist > li.is-done .il-morelist__tick { background: var(--ink); box-shadow: inset 0 0 0 3px var(--paper); }
+.il-morelist > li.is-done .il-inkfield__ink { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.il-morelist__more { display: inline-block; padding: var(--space-1) var(--space-2); font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); text-decoration: none; }
+.il-morelist__more:hover { color: var(--ink); text-decoration: underline; }
+
+/* Mini month: seven columns, a dot under days with entries, today ringed, the week on highlight. */
+.il-minimonth { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; font-family: var(--v-text); color: var(--ink); }
+.il-minimonth__h { height: 22px; display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); }
+.il-minimonth__d { position: relative; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 14px; color: var(--ink); text-decoration: none; }
+.il-minimonth__d.has::after { content: ""; position: absolute; bottom: 1px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--ink); }
+.il-minimonth__d.in-week { background: var(--highlight); }
+.il-minimonth__d[aria-current="date"] { font-weight: 700; }
+.il-minimonth__d[aria-current="date"] > span { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); }
+.il-minimonth__d.is-out { visibility: hidden; }
+
+/* Agenda: the hours as rules, events as keyline blocks with their time, all-day events above, a now line. */
+.il-agenda { position: relative; font-family: var(--v-text); color: var(--ink); }
+.il-agenda__allday { display: flex; flex-wrap: wrap; gap: var(--space-1); min-height: 30px; align-items: center; padding-left: 44px; border-bottom: var(--v-row-rule); }
+.il-agenda__allday > span { display: inline-flex; align-items: center; min-height: 26px; padding: 0 var(--space-2); box-sizing: border-box; border: 1px solid var(--ink); border-radius: 11px; }
+.il-agenda__hour { position: relative; height: 40px; border-top: 1px solid var(--rule); }
+.il-agenda__hour > b { position: absolute; left: 6px; top: 3px; font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: var(--ink-soft); }
+.il-agenda__ev { position: absolute; left: 44px; right: 6px; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); padding: 2px var(--space-2) 0; box-sizing: border-box; border: 1.5px solid var(--ink); border-radius: var(--v-ui-radius); background: var(--paper); overflow: hidden; }
+[data-theme^="editorial"] .il-agenda__ev { border-width: 1px 1px 1px 4px; }
+[data-theme^="stationery"] .il-agenda__ev { border-radius: 3px; border-width: 1px; border-color: var(--ink-soft); }
+.il-agenda__when { flex: none; padding-top: 2px; font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); }
+.il-agenda__ev.is-ghost { background: transparent; border: 1.5px dashed var(--ink-soft); }
+.il-agenda__now { position: absolute; left: 38px; right: 0; z-index: 2; border-top: 2px solid var(--ink); }
+.il-agenda__now::before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.il-agenda__edge { display: block; padding: 2px var(--space-2); text-align: right; font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); }
+
+/* Cog menu: one small cog without an edge in ink-soft, and the rows it opens. */
+.il-cog { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; color: var(--ink-soft); cursor: pointer; }
+.il-cog svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.il-cog[aria-expanded="true"] { color: var(--ink); }
+.il-cogmenu { width: 330px; max-width: 100%; margin: 0; padding: 6px 0; list-style: none; border-radius: var(--v-card-radius); background: var(--paper); color: var(--ink); box-shadow: var(--v-card-edge); font-family: var(--v-text); }
+[data-theme^="stationery"] .il-cogmenu { box-shadow: 0 0 0 1px var(--ink), 0 3px 0 var(--shade); }
+.il-cogmenu__h { padding: 8px 16px 6px; font-family: var(--v-label); font-size: var(--v-label-size); font-weight: var(--v-label-w); text-transform: var(--v-label-case); font-variant: var(--v-label-variant); letter-spacing: var(--v-label-ls); color: var(--ink-soft); }
+.il-cogmenu__row { width: 100%; min-height: 52px; display: flex; align-items: center; gap: var(--space-3); padding: 6px 16px; border: 0; border-top: var(--v-row-rule); background: transparent; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.il-cogmenu__row svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.il-cogmenu__row > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 16px; }
+.il-cogmenu__row small { font-size: 13px; color: var(--ink-soft); }
+.il-cogmenu__switch { position: relative; flex: none; width: 36px; height: 20px; border-radius: 10px; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.il-cogmenu__switch::after { content: ""; position: absolute; left: 4px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--ink); }
+.il-cogmenu__row[aria-checked="true"] .il-cogmenu__switch { background: var(--ink); }
+.il-cogmenu__row[aria-checked="true"] .il-cogmenu__switch::after { left: 20px; background: var(--paper); }
+.il-cogmenu__row.is-dev { border-top: 1.5px dashed var(--ink-soft); }
+
+/* Popover: a quiet icon button (optionally with a small count) and the card it opens under itself.
+   Details and a few rows; a tool button in its head (the cog) can turn the same card into a menu. */
+.il-iconbtn { position: relative; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--v-ui-radius); background: transparent; color: var(--ink); cursor: pointer; }
+.il-iconbtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.il-iconbtn[aria-expanded="true"] { box-shadow: inset 0 0 0 1.5px currentColor; }
+.il-iconbtn__count { position: absolute; top: 3px; right: 1px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: var(--ink); color: var(--paper); font-family: var(--font-mono); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+.il-popover { width: 340px; max-width: 100%; padding: 0 0 6px; border-radius: var(--v-card-radius); background: var(--paper); color: var(--ink); box-shadow: var(--v-card-edge); font-family: var(--v-text); }
+[data-theme^="stationery"] .il-popover { box-shadow: 0 0 0 1px var(--ink), 0 3px 0 var(--shade); }
+.il-popover__head { display: flex; align-items: center; gap: var(--space-1); min-height: 48px; padding: 0 4px 0 16px; border-bottom: var(--v-row-rule); }
+.il-popover__label { flex: 1; font-family: var(--v-label); font-size: var(--v-label-size); font-weight: var(--v-label-w); text-transform: var(--v-label-case); font-variant: var(--v-label-variant); letter-spacing: var(--v-label-ls); color: var(--ink-soft); }
+.il-popover__head .il-cog { color: var(--ink-soft); }
+.il-popover__fact { display: flex; gap: var(--space-3); padding: 10px 16px 8px; border-bottom: var(--v-row-rule); }
+.il-popover__fact dt { flex: none; width: 76px; padding-top: 2px; font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); }
+.il-popover__fact dd { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: 16px; }
+.il-popover__fact small { font-size: 13px; color: var(--ink-soft); }
+.il-popover__section { padding: 12px 16px 4px; font-family: var(--v-label); font-size: var(--v-label-size); font-weight: var(--v-label-w); text-transform: var(--v-label-case); font-variant: var(--v-label-variant); letter-spacing: var(--v-label-ls); color: var(--ink-soft); }
+.il-popover__row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; color: var(--ink); text-decoration: none; font-size: 15px; }
+.il-popover__row + .il-popover__row { border-top: var(--v-row-rule); }
+.il-popover__row > span { flex: 1; }
+.il-popover__row svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Underlay ----------
+   A watermark in the paper (spec 005): one drawing in the one faint tone of the theme, behind the
+   content of the surface that holds it. It takes no room and no input; text lies on it. The page
+   says where: in the corner, data-place="centre" or "pattern". The voice chooses the drawing, or
+   none. It stays 3px inside the surface, whose edge may be drawn inside too. The surface is the
+   paper colour and has .il-has-underlay. */
+.il-has-underlay { position: relative; isolation: isolate; }
+.il-underlay { display: var(--motif-show, none); position: absolute; inset: 3px; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.il-underlay::before { content: ""; position: absolute; right: -28px; bottom: -36px; width: min(62%, 300px); aspect-ratio: 1; background: var(--underlay); -webkit-mask: var(--motif-underlay) center / contain no-repeat; mask: var(--motif-underlay) center / contain no-repeat; }
+.il-underlay[data-place="centre"]::before { right: auto; bottom: auto; left: 50%; top: 50%; width: min(80%, 340px); transform: translate(-50%, -50%); }
+.il-underlay[data-place="pattern"]::before { inset: 0; width: auto; aspect-ratio: auto; -webkit-mask: var(--motif-underlay) 12px 12px / 56px 56px space; mask: var(--motif-underlay) 12px 12px / 56px 56px space; }
+
+/* ---------- Decoration ----------
+   A thing laid on the page (spec 005). The page says what for and how big: data-use="accent" (with
+   data-size="small" or "large"), "fastener" on the top edge of a card, "divider" between two
+   parts. The voice answers with one of its own drawings, data-pick="0" to "11" chooses among them,
+   or with nothing, and then it takes no room. No text lies on it. Up to four layers: back
+   (::before), fill and fill-2 (the two of the empty <i>) and line (::after), each a mask painted
+   in the theme's colour for it. */
+.il-decoration { --size: 64px; position: relative; flex: none; display: var(--motif-show, none); height: var(--size); width: calc(var(--size) * (var(--motif-ratio, 1))); pointer-events: none; }
+.il-decoration[data-size="small"] { --size: 40px; }
+.il-decoration[data-size="large"] { --size: 112px; }
+.il-decoration > i { display: block; width: 100%; height: 100%; }
+.il-decoration::before, .il-decoration::after, .il-decoration > i::before, .il-decoration > i::after { content: ""; position: absolute; inset: 0; }
+.il-decoration::before { background: var(--decor-back); -webkit-mask: var(--motif-back) center / contain no-repeat; mask: var(--motif-back) center / contain no-repeat; }
+.il-decoration > i::before { background: var(--motif-hue, var(--decor-fill)); -webkit-mask: var(--motif-fill) center / contain no-repeat; mask: var(--motif-fill) center / contain no-repeat; }
+.il-decoration > i::after { background: var(--motif-hue-2, var(--decor-fill-2)); -webkit-mask: var(--motif-fill-2) center / contain no-repeat; mask: var(--motif-fill-2) center / contain no-repeat; }
+.il-decoration::after { background: var(--decor-line); -webkit-mask: var(--motif-line) center / contain no-repeat; mask: var(--motif-line) center / contain no-repeat; }
+/* beside text; on a narrow page on a line of its own */
+.il-decoration--start { float: left; margin: 2px var(--space-5) var(--space-2) 0; }
+.il-decoration--end { float: right; margin: 2px 0 var(--space-2) var(--space-5); }
+@media (max-width: 560px) { .il-decoration--start, .il-decoration--end { float: none; margin: 0 auto var(--space-3); } }
+/* a fastener: half of it above the card that follows; the card's content starts below it */
+.il-decoration[data-use="fastener"] { --size: 44px; float: none; margin: 0 auto -22px; z-index: 1; }
+.il-decoration--start[data-use="fastener"] { margin: 0 auto -22px var(--space-4); }
+.il-decoration--end[data-use="fastener"] { margin: 0 var(--space-4) -22px auto; }
+.il-decoration.il-decoration[data-use="fastener"] + * { margin-top: 0; padding-top: 30px; }
+[data-theme="scrapbook-paper"] .il-decoration[data-use="fastener"], [data-theme="scrapbook-night"] .il-decoration[data-use="fastener"] { transform: rotate(-2.5deg); }
+/* a divider: an ornament and a line from it to each end of the column, cut off there */
+.il-decoration[data-use="divider"] { align-items: center; gap: var(--space-2); width: 100%; height: 24px; }
+.il-decoration[data-use="divider"]::before, .il-decoration[data-use="divider"]::after { position: static; flex: 1; height: 24px; background: var(--motif-hue); }
+.il-decoration[data-use="divider"]::before { -webkit-mask: var(--motif-start) 100% 0 / var(--motif-tile) repeat-x; mask: var(--motif-start) 100% 0 / var(--motif-tile) repeat-x; }
+.il-decoration[data-use="divider"]::after { -webkit-mask: var(--motif-end) 0 0 / var(--motif-tile) repeat-x; mask: var(--motif-end) 0 0 / var(--motif-tile) repeat-x; }
+.il-decoration[data-use="divider"] > i { flex: none; width: 40px; height: 24px; background: var(--motif-hue); -webkit-mask: var(--motif-ornament) center / contain no-repeat; mask: var(--motif-ornament) center / contain no-repeat; }
+.il-decoration[data-use="divider"] > i::before, .il-decoration[data-use="divider"] > i::after { content: none; }
