@@ -64,7 +64,7 @@
   --v-desk: var(--accent);
 }
 [data-theme^="scrapbook"] {
-  --v-text: var(--font-round); --v-head: var(--font-marker); --v-label: var(--font-marker); --v-note: var(--font-marker);
+  --v-text: var(--font-marker); --v-head: var(--font-marker); --v-label: var(--font-marker); --v-note: var(--font-marker);
   --v-body: 18px; --v-lh: 1.62;
   --v-h1: 45px; --v-h1-w: 700; --v-h1-ls: -0.01em; --v-h2: 28px; --v-h2-w: 700; --v-h2-ls: 0;
   --v-label-size: 14.5px; --v-label-w: 600; --v-label-case: none; --v-label-ls: 0.01em; --v-label-color: var(--accent);
@@ -369,8 +369,8 @@
 [data-theme^="scrapbook"] :is(.il-mark, .il-nav a[aria-current="page"]) { border-radius: 0; background: var(--pencil-mark) 0 0 / 100% 100% no-repeat; }
 [data-theme^="scrapbook"] .il-code .hl { margin: 0 6px; padding: 0 12px; background: var(--pencil-mark) 0 0 / 100% 100% no-repeat; }
 [data-theme^="scrapbook"] .il-mark { padding: 0.08em 0.35em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-[data-theme^="scrapbook"] .il-link { padding: 0 1px 4px; background: var(--pencil-under) 0 100% / 240px 7px repeat-x; }
-[data-theme^="scrapbook"] .il-link:hover { text-decoration: none; padding-bottom: 7px; background-size: 240px 10px; }
+[data-theme^="scrapbook"] .il-link { padding: 0 1px 7px; background: var(--pencil-under) 0 100% / 240px 7px repeat-x; }
+[data-theme^="scrapbook"] .il-link:hover { text-decoration: none; padding-bottom: 10px; background-size: 240px 10px; }
 [data-theme^="scrapbook"] .il-code-inline { border-radius: 7px 5px 8px 5px; }
 /* the bar and the footer are kraft card, their inner edge cut in scallops out of their own
    height: the page around them stays where it is in the other voices */
@@ -432,7 +432,7 @@
 .il-inkfield__ink { font-family: var(--font-hand); font-size: 19px; line-height: 1.1; color: var(--pen); }
 .il-inkfield__ink .is-set { font-family: var(--font-hand); font-weight: 400; letter-spacing: 0.01em; }
 .il-inkfield__line.is-empty .il-inkfield__ink::after { content: "\00a0"; }
-.il-inkfield__text { flex: 1; min-height: 28px; padding: 0 var(--space-2); border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--paper); color: var(--ink); font: 400 15px/1 var(--v-text); }
+.il-inkfield__text { flex: 1; width: 100%; min-width: 0; min-height: 28px; padding: 0 var(--space-2); border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--paper); color: var(--ink); font: 400 15px/1 var(--v-text); }
 .il-inkfield__label { font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); }
 
 /* More list: rows under rules, one empty row kept, a quiet "+n more" that opens the whole list. */
