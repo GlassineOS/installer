@@ -302,6 +302,7 @@ dependencies = [
 name = "glassine-installer"
 version = "0.1.0"
 dependencies = [
+ "glassine-installer-readerwrite",
  "jsonschema",
  "lz4_flex",
  "miniz_oxide",
