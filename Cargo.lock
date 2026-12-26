@@ -337,6 +337,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "glassine-installer-readerwrite"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "sha2",
+]
+
+[[package]]
 name = "glassine-installer-usb"
 version = "0.1.0"
 dependencies = [
