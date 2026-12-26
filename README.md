@@ -28,6 +28,14 @@ One flow for every machine: **inspect → plan → confirm → back up → insta
 - **Verify:** an installation is done only after the device has booted GlassineOS and that
   boot has been accepted.
 
+An e-reader's installation ([`specs/007-reader-install`](specs/007-reader-install/spec.md)) is
+partly there: `readerwrite/` is the program that would run on the reader, in a Linux started into
+its memory, and write its storage, refusing by itself anything in the protected area; the core's
+`reader_execute` carries out the installation and the restore through it. No command, screen or
+memory system uses either yet. They are built and tested only against simulated disks and plain
+files (`core/tests/reader_execute.rs`, `readerwrite/tests`), never run on a device, and the
+program has not been run on a real block device or built for the reader's processor.
+
 What differs between machines comes from a **device description** (how to recognise the
 device, its capabilities, its partitions, its device data) and the **backend** of its
 platform family: devices that start from an Android bootloader, and PCs that start from

@@ -39,6 +39,7 @@ pub mod pc_table;
 pub mod pcfacts;
 pub mod plan;
 pub mod ram_backup;
+pub mod reader_execute;
 pub mod recognize;
 pub mod record;
 pub mod release;

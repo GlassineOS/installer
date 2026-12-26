@@ -131,7 +131,9 @@ installer has compared what it wrote with the backup.
   from the storage and compared before the next begins. Until the table is written the boot
   loader still finds the maker's boot partition, whose content is untouched.
 - **FR-011**: From the first write until the table is written, the maker's system may no
-  longer start completely, as its partitions are being replaced. The plan says so.
+  longer start completely, as its partitions are being replaced. The plan says so. It also
+  says that parts of the old books and settings can stay readable, with the right tools, in
+  space that GlassineOS hasn't used yet: the installation doesn't overwrite all of it.
 - **FR-012**: After every single write, whatever comes next, the boot loader mode can be
   reached with the buttons. No step may use a boot loader operation that erases the data
   partition or asks the maker's recovery to do so.
@@ -148,7 +150,10 @@ installer has compared what it wrote with the backup.
 - **FR-016**: The person sets the Reader up on the device: language, time zone, Wi-Fi.
 - **FR-017**: Restoring the backup writes the partitions first and the table last, and
   leaves the protected area alone as long as it is still what the backup holds. If it
-  differs, the installer stops and says so.
+  differs, the installer stops and says so. The maker's table has entries in the protected
+  area, so it isn't checked like a new one: a restore is asked for separately, changes only
+  the table's bytes in the first sector, and writes nothing else below the protected
+  area's end.
 
 ## Success criteria
 
