@@ -6,7 +6,7 @@
 full backup), [002-device-description](../002-device-description/spec.md),
 [003-check](../003-check/spec.md) · **Decisions:**
 [docs 0014](https://docs.glassine.org/decisions/0014-installation-and-provisioning/),
-[docs 0008](https://docs.glassine.org/decisions/0008-bring-your-own-stock-kernel/) ·
+[docs 0008](https://docs.glassine.org/decisions/0008-vendor-files/) ·
 **Guide:** [which loader fits](https://docs.glassine.org/guides/qualcomm-boot-and-edl/#which-loader-fits)
 
 ## Summary

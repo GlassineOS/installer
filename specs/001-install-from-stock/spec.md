@@ -4,7 +4,7 @@
 **Created:** 2026-11-12 · **Status:** spec, for review; partly built, see the README's Status
 **Decision:** [docs 0014](https://docs.glassine.org/decisions/0014-installation-and-provisioning/)
 · **Builds on:** [docs 0010](https://docs.glassine.org/decisions/0010-root-and-deployments/)
-(bases, deployments), [docs 0008](https://docs.glassine.org/decisions/0008-bring-your-own-stock-kernel/)
+(bases, deployments), [docs 0008](https://docs.glassine.org/decisions/0008-vendor-files/)
 (vendor files), boot [001](https://github.com/GlassineOS/boot/blob/main/specs/001-deployments/spec.md)
 (tries and acceptance), boot [006](https://github.com/GlassineOS/boot/blob/main/specs/006-device-data-storage-access/spec.md)
 (device data)
