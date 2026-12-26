@@ -1,7 +1,7 @@
 # Feature Specification: Install the Reader on an e-reader
 
 **Feature branch:** `reader-install`
-**Created:** 2026-12-26 · **Status:** Draft, for review; nothing is built
+**Created:** 2026-12-26 · **Status:** Accepted 2026-12-26; nothing is built
 **Builds on:** [001-install-from-stock](../001-install-from-stock/spec.md),
 [002-device-description](../002-device-description/spec.md) · **Consumes:**
 [images spec 006](https://github.com/GlassineOS/images/blob/main/specs/006-reader-image/spec.md)
@@ -27,8 +27,10 @@ HD. That device differs from the ones the installer knows in four ways:
 GlassineOS takes the whole device. Keeping the maker's system beside it is not offered: the
 storage is small, and the person decided so for the first device.
 
-What is said here about the boot loader was read from its program. A statement marked
-**(to be shown)** has not been seen on a device yet.
+What is said here about the boot loader was read from its program. Shown on one device on
+2026-12-26: it starts systems from memory, and at a running Linux's request it starts the
+second partition once and the first again after that. A statement marked **(to be shown)**
+has not been seen on a device yet.
 
 ## Terms
 
@@ -116,6 +118,14 @@ installer has compared what it wrote with the backup.
 - **FR-009**: The new partitions all begin after the protected area: a boot partition and a
   trial partition of the same size, the system partition and the data partition. The table's
   identifying number is the same on every unit, so that the image can name its partitions.
+  For the Tolino Vision 3 HD, in sectors of 512 bytes, with the number `474c5352`:
+
+  | Partition | First sector | Size |
+  |---|---|---|
+  | 1, boot | 40960 | 65536 (32 MiB) |
+  | 2, trial | 106496 | 65536 (32 MiB) |
+  | 3, system | 172032 | 3145728 (1.5 GiB) |
+  | 4, data | 3317760 | to the end of the storage |
 - **FR-010**: The installation writes in this order: the data and system partitions with
   the base, the trial partition, the boot partition, then the table. Each write is read back
   from the storage and compared before the next begins. Until the table is written the boot
@@ -125,7 +135,7 @@ installer has compared what it wrote with the backup.
 - **FR-012**: After every single write, whatever comes next, the boot loader mode can be
   reached with the buttons. No step may use a boot loader operation that erases the data
   partition or asks the maker's recovery to do so.
-- **FR-013**: The restart goes into the trial partition first, once **(to be shown)**. When
+- **FR-013**: The restart goes into the trial partition first, once. When
   the installed system has come up and said so, it makes the boot partition the one that
   starts. If it doesn't come up, the installer says so and names the way on.
 
@@ -145,6 +155,7 @@ installer has compared what it wrote with the backup.
 - **SC-001**: With writes recorded, the check changes no byte of the storage.
 - **SC-002**: In an emulated reader, an installation cut off after each single write is
   finished by a second run, and the protected area is unchanged every time.
+  The same with a write that reads back otherwise: it stops there, and says which.
 - **SC-003**: A plan altered to write into the protected area is refused by the writing part.
 - **SC-004**: On the device: check, installation, one online update with a failed trial
   start that falls back, and a restore to the maker's system, each seen by a person.
