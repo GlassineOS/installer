@@ -270,7 +270,7 @@ pinned to,
   boot 006's list needs. The device-data list the installed system reads is derived from
   these entries and from nothing else.
 - **FR-018a**: `[[device_files]]` lists the vendor files the installation needs from the
-  device itself ([0008](https://docs.glassine.org/decisions/0008-bring-your-own-stock-kernel/)):
+  device itself ([0008](https://docs.glassine.org/decisions/0008-vendor-files/)):
   what each is, where on the device it is read, and what uses it. They stay on the person's
   computer for the installation only (001 FR-011).
 - **FR-018b**: `[[supplied_files]]` lists the files a mode needs that the person supplies
