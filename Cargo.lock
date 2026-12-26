@@ -302,6 +302,7 @@ dependencies = [
 name = "glassine-installer"
 version = "0.1.0"
 dependencies = [
+ "glassine-installer-readerwrite",
  "jsonschema",
  "lz4_flex",
  "miniz_oxide",
@@ -333,6 +334,14 @@ dependencies = [
  "libc",
  "pollster",
  "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "glassine-installer-readerwrite"
+version = "0.1.0"
+dependencies = [
+ "libc",
  "sha2",
 ]
 
