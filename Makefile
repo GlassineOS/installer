@@ -100,3 +100,8 @@ docker-web-check: web-image docker-web-pkg
 
 docker-%: docker-image
 	docker run --rm -u "$$(id -u):$$(id -g)" -e CARGO_HOME=/w/.cargo-home -e GLASSINE_FS_FIXTURES=require -v "$$PWD":/w -w /w $(IMAGE) make $*
+
+# The reader's writer on a loop device that is marked read-only: root in a container, for the ioctls.
+.PHONY: docker-block-test
+docker-block-test:
+	docker run --rm --privileged -e CARGO_HOME=/w/.cargo-home -v "$(CURDIR)":/w -w /w $(IMAGE) sh readerwrite/test-block.sh

@@ -43,7 +43,17 @@ impl Folder {
                 Ok(m) if !m.is_dir() => format!("{} isn't a folder", path.display()),
                 _ => at(path, e),
             })?;
-        match handle.try_lock() {
+        // A program this process is just starting holds a copy of every open
+        // file, a closed folder's lock too, until it runs: so not at the first no.
+        let mut lock = handle.try_lock();
+        for _ in 0..20 {
+            if !matches!(lock, Err(std::fs::TryLockError::WouldBlock)) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            lock = handle.try_lock();
+        }
+        match lock {
             Ok(()) => Ok(Folder {
                 path: path.to_path_buf(),
                 handle,
