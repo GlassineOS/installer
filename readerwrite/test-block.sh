@@ -9,6 +9,7 @@ cargo test -q -p glassine-installer-readerwrite --test block --no-run
 truncate -s 64M /tmp/block-disk
 L=$(losetup -f)
 losetup "$L" /tmp/block-disk
-trap 'losetup -d "$L"' EXIT
+# the mark outlives the loop device's file: the next user of it would find it read-only
+trap 'blockdev --setrw "$L"; losetup -d "$L"' EXIT
 blockdev --setro "$L"
 GLASSINE_TEST_BLOCK=$L cargo test -q -p glassine-installer-readerwrite --test block -- --nocapture
