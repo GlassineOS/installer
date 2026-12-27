@@ -69,6 +69,9 @@ impl ReadAt for Store {
 }
 
 impl BackupStore for Store {
+    fn room_for(&mut self, _: u64) -> Result<(), String> {
+        Ok(())
+    }
     fn write_at(&mut self, offset: u64, data: &[u8]) -> Result<(), String> {
         let at = offset as usize;
         self.data.resize(self.data.len().max(at + data.len()), 0);
@@ -451,11 +454,28 @@ fn a_restore_cut_at_any_write_is_finished_by_a_second_run() {
             if n < writes {
                 assert!(disk.data[..512] == installed_disk.data[..512], "the table before the partitions");
             }
+            // An installation doesn't start over a half restored storage.
+            let before = disk.data.clone();
+            let (result, disk) = run(disk.restarted(), &mut book, &mut store);
+            untouched(result, &disk, "restore again");
+            assert!(disk.data == before);
             let (result, disk) = run_restore(disk.restarted(), &mut book, &mut store);
             result.unwrap_or_else(|e| panic!("write {n} {torn:?}: {e}"));
             assert!(disk.data == vendor_disk(SECTORS).data, "write {n} {torn:?}");
+            assert!(book.record.is_none());
         }
     }
+}
+
+#[test]
+fn a_restore_that_cant_be_recorded_writes_nothing_and_keeps_the_record() {
+    let (disk, mut book, mut store) = done();
+    let (before, record) = (disk.data.clone(), book.record.clone());
+    book.cut = Some((book.saves + 1, false));
+    let (result, disk) = run_restore(disk.restarted(), &mut book, &mut store);
+    assert!(result.is_err());
+    assert!(disk.log.is_empty() && disk.data == before);
+    assert_eq!(book.record, record);
 }
 
 #[test]

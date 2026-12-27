@@ -22,6 +22,10 @@ mod host_setup;
 mod install;
 mod restore;
 mod supplied_check;
+// The e-reader's folder on the computer; no command uses it yet.
+#[cfg(target_os = "linux")]
+#[cfg_attr(not(test), allow(dead_code))]
+mod reader_store;
 
 include!(concat!(env!("OUT_DIR"), "/embedded.rs"));
 

@@ -176,6 +176,9 @@ fn refused(m: &str) -> Stop {
 
 /// The backup on the computer: the storage's bytes, and a manifest.
 pub trait BackupStore: ReadAt {
+    /// Fails when a new backup of this many bytes can't be kept. Called before
+    /// the first `write_at`.
+    fn room_for(&mut self, bytes: u64) -> Result<(), String>;
     fn write_at(&mut self, offset: u64, data: &[u8]) -> Result<(), String>;
     /// Makes what was written durable.
     fn sync(&mut self) -> Result<(), String>;
@@ -253,6 +256,7 @@ pub fn take_backup(reader: &mut dyn Reader, store: &mut dyn BackupStore, floor: 
         return Err(refused("this isn't the storage of a supported reader"));
     }
     let bytes = id.sectors * SECTOR;
+    store.room_for(bytes).map_err(computer)?;
     for (at, n) in chunks(0, id.sectors, chunk) {
         let b = reader.read(at, n)?;
         if b.len() as u64 != n as u64 * SECTOR {
@@ -292,7 +296,9 @@ pub fn take_backup(reader: &mut dyn Reader, store: &mut dyn BackupStore, floor: 
 /// two reads agreed on.
 pub fn reopen_backup(store: &mut dyn BackupStore, chunk: u32) -> Result<VerifiedBackup, Stop> {
     let m = store.manifest().map_err(computer)?.ok_or_else(|| refused("there is no finished backup here"))?;
-    let manifest: Manifest = serde_json::from_slice(&m).map_err(|e| computer(format!("the backup's manifest: {e}")))?;
+    let manifest: Manifest = serde_json::from_slice(&m)
+        // the parser's message could repeat what the manifest holds (FR-008)
+        .map_err(|_| computer("the backup's manifest is damaged or cut short".into()))?;
     if manifest.format != 1 || manifest.floor < 2 || manifest.disk_sectors <= manifest.floor || manifest.disk_sectors > u64::MAX / SECTOR {
         return Err(refused("the backup's manifest isn't one this installer wrote"));
     }
@@ -313,7 +319,7 @@ pub trait Image: ReadAt {
 }
 
 /// How far the installation is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Record {
     pub format: u32,
     /// sha256 of the backup taken before the first write
@@ -327,6 +333,9 @@ pub struct Record {
     pub done: [bool; 4],
     pub table_begun: bool,
     pub finished: bool,
+    /// a restore has begun and hasn't ended
+    #[serde(default)]
+    pub restoring: bool,
 }
 
 /// Where the record is kept.
@@ -423,6 +432,11 @@ pub fn install(
     let target = layout.table_fields();
     let current = fields_of(&id.first_sector);
     let mut record = match journal.load().map_err(computer)? {
+        Some(r) if r.restoring => {
+            return Err(refused(
+                "a restore of the backup was cut short, and the reader's storage is half restored: restore again first",
+            ));
+        }
         Some(r) => {
             if r.format != 1 || r.backup != m.sha256 || r.table != hex(&target) {
                 return Err(refused("the record of the unfinished installation belongs to another backup or layout"));
@@ -438,6 +452,7 @@ pub fn install(
             done: [false; 4],
             table_begun: false,
             finished: false,
+            restoring: false,
         },
     };
     if (record.finished || current == target) && record.images != shas {
@@ -533,9 +548,17 @@ pub fn restore(
 ) -> Result<(), Stop> {
     let m = &backup.manifest;
     let id = same_reader(reader, backup)?;
-    // The installation's record says nothing about the storage from here on.
-    journal.clear().map_err(computer)?;
     reader.unlock_restore(Sha256::digest(id.first_sector).into())?;
+    // From the first write on, the storage is neither the maker's nor the installation's: kept,
+    // so that a run after a cut knows it. A record that can't be read is replaced unread.
+    journal
+        .save(&Record {
+            format: 1,
+            backup: m.sha256.clone(),
+            restoring: true,
+            ..Record::default()
+        })
+        .map_err(computer)?;
     let total = (m.disk_sectors - m.floor) * SECTOR;
     for (at, n) in chunks(m.floor, m.disk_sectors, chunk) {
         let mut b = vec![0; n as usize * SECTOR as usize];
@@ -551,5 +574,5 @@ pub fn restore(
     if same_reader(reader, backup)?.first_sector != backup.first_sector {
         return Err(Stop::ReadBack(Step::Table));
     }
-    Ok(())
+    journal.clear().map_err(computer)
 }
