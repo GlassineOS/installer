@@ -105,3 +105,11 @@ docker-%: docker-image
 .PHONY: docker-block-test
 docker-block-test:
 	docker run --rm --privileged -e CARGO_HOME=/w/.cargo-home -v "$(CURDIR)":/w -w /w $(IMAGE) sh readerwrite/test-block.sh
+
+# The check over simulated USB, in a virtual machine (tests/usb): Debian's kernel has the
+# simulated controller, Alpine's doesn't.
+.PHONY: usb-programs docker-usb-test
+usb-programs:
+	cargo build --release -p glassine-install -p glassine-installer-readerwrite
+docker-usb-test: docker-usb-programs
+	docker run --rm -v "$(CURDIR)":/w:ro -w /w debian:trixie-slim sh tests/usb/run.sh target/release

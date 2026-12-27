@@ -1,0 +1,45 @@
+#!/bin/busybox sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# The virtual machine of run.sh: the reader's writer behind a USB gadget on the
+# simulated controller (dummy_hcd), and the installer on the same machine as the
+# computer it is connected to.
+/bin/busybox --install -s /bin
+export PATH=/bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs dev /dev
+while read -r m; do insmod "/modules/$m" || echo "USBTEST FAIL module $m"; done < /modules/list
+mkdir -p /run /tmp /dev/ffs
+mount -t configfs c /sys/kernel/config
+blockdev --setro /dev/vda
+printf 'format=1\nmodel=Tolino Vision 3 HD\nbattery=80\ncharging=no\npanel-power=ok\n' > /run/facts
+G=/sys/kernel/config/usb_gadget/g
+mkdir -p $G/strings/0x409 $G/configs/c.1/strings/0x409 $G/functions/ffs.reader
+echo 0x1d6b > $G/idVendor
+echo 0x0104 > $G/idProduct
+echo 0x0200 > $G/bcdUSB
+ln -s $G/functions/ffs.reader $G/configs/c.1/
+mount -t functionfs reader /dev/ffs
+/w/glassine-readerwrite --ffs /dev/ffs --ready /run/ready --facts /run/facts /dev/vda &
+writer=$!
+t=0
+while [ ! -e /run/ready ] && [ $t -lt 100 ]; do sleep 0.1; t=$((t + 1)); done
+ls /sys/class/udc | head -n 1 > $G/UDC
+sleep 2
+check() {
+	timeout -s KILL 60 /w/glassine-install reader check --release-dir /release < /dev/null > /tmp/out 2>&1
+	if [ $? = 0 ] && grep -q '^Recognised: Tolino Vision 3 HD' /tmp/out; then
+		echo "USBTEST ok $1"
+	else
+		echo "USBTEST FAIL $1"
+		cat /tmp/out
+	fi
+}
+check "the check over USB"
+check "a second computer after it"
+# stopped in the middle: the next one starts in step
+GLASSINE_USB_TRACE=1 timeout -s KILL 0.05 /w/glassine-install reader check --release-dir /release < /dev/null > /dev/null 2>&1
+check "one after an installer that was killed"
+kill -0 $writer 2>/dev/null && echo "USBTEST ok the writer still runs" || echo "USBTEST FAIL the writer still runs"
+echo "USBTEST end"
+poweroff -f

@@ -368,6 +368,10 @@ mod native {
             _ => dev.claim_interface(n).wait(),
         }
         .map_err(open_error)?;
+        if kind == Kind::ReaderWrite {
+            // Before the endpoints are opened: nusb refuses it (busy) while any is.
+            intf.set_alt_setting(0).wait().map_err(open_error)?;
+        }
         let mut t = endpoints(intf, o, i)?;
         if kind == Kind::ReaderWrite {
             t.start_in_step()?;
@@ -377,11 +381,11 @@ mod native {
 
     impl UsbTransport {
         /// A computer that was stopped in the middle of a message left the
-        /// writer waiting for the rest of it: setting the interface anew and
-        /// clearing both endpoints makes it start again, locked.
+        /// writer waiting for the rest of it: setting the interface anew (done
+        /// before the endpoints are opened) and clearing both endpoints makes
+        /// it start again, locked.
         fn start_in_step(&mut self) -> Result<(), OpenError> {
             let o = self.open.as_mut().ok_or(OpenError::NoDevice)?;
-            o._intf.set_alt_setting(0).wait().map_err(open_error)?;
             o.out.clear_halt().wait().map_err(open_error)?;
             o.inp.clear_halt().wait().map_err(open_error)
         }
