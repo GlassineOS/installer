@@ -29,6 +29,9 @@ mod linux {
     const ALIGN: u64 = 4096;
     /// `_IO(0x12, 104)`, the same on every architecture the reader has.
     const BLKSSZGET: u32 = 0x1268;
+    /// `_IO(0x12, 93)` and `_IO(0x12, 94)`: the kernel's own read-only mark.
+    const BLKROSET: u32 = 0x125d;
+    const BLKROGET: u32 = 0x125e;
 
     pub struct FileDisk {
         path: PathBuf,
@@ -48,6 +51,35 @@ mod linux {
     struct Writer {
         file: File,
         direct: bool,
+        /// the disk was marked read-only, and is again once this is dropped
+        marked: bool,
+    }
+
+    impl Drop for Writer {
+        fn drop(&mut self) {
+            if self.marked {
+                let _ = self.file.sync_data();
+                let _ = set_read_only(&self.file, true);
+            }
+        }
+    }
+
+    fn is_read_only(disk: &File) -> std::io::Result<bool> {
+        let mut v: libc::c_int = 0;
+        // SAFETY: the ioctl writes one int, into an int.
+        match unsafe { libc::ioctl(disk.as_raw_fd(), BLKROGET as _, &mut v) } {
+            0 => Ok(v != 0),
+            _ => Err(std::io::Error::last_os_error()),
+        }
+    }
+
+    fn set_read_only(disk: &File, on: bool) -> std::io::Result<()> {
+        let v = on as libc::c_int;
+        // SAFETY: the ioctl reads one int, from an int.
+        match unsafe { libc::ioctl(disk.as_raw_fd(), BLKROSET as _, &v) } {
+            0 => Ok(()),
+            _ => Err(std::io::Error::last_os_error()),
+        }
     }
 
     /// `len` bytes of `v` that start on an `ALIGN` boundary.
@@ -101,7 +133,17 @@ mod linux {
                 flags |= libc::O_DIRECT;
             }
             let file = OpenOptions::new().write(true).custom_flags(flags).open(&self.path)?;
-            Ok(Writer { file, direct })
+            // The memory system marks the disk read-only. The mark goes only
+            // now, with the disk held for this program alone.
+            let marked = self.block && is_read_only(&file)?;
+            if marked {
+                set_read_only(&file, false)?;
+            }
+            let w = Writer { file, direct, marked };
+            if marked && is_read_only(&w.file)? {
+                return Err(std::io::Error::other("the disk stays read-only"));
+            }
+            Ok(w)
         }
     }
 
