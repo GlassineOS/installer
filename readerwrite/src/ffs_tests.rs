@@ -127,6 +127,11 @@ impl Endpoints for Fake {
     }
     fn submit(&mut self, op: Op) {
         assert!(self.pending.is_none(), "one operation at a time");
+        let n = match &op {
+            Op::Read(n) => *n,
+            Op::Write(b) => b.len(),
+        };
+        assert!(n <= 16 << 10, "the reader's USB driver refuses a transfer of {n} bytes");
         self.pending = Some(op);
     }
     fn cancel(&mut self) {
@@ -313,6 +318,29 @@ fn a_broken_stream_locks_again() {
     assert_eq!(end, Ok(End::Quit));
     assert_eq!(replies, [0, 4, 1, 0]);
     assert_eq!(writes, 0);
+}
+
+#[test]
+fn long_messages_go_in_transfers_the_driver_takes() {
+    // 50 KiB each way; the fake endpoints refuse what the driver would
+    let read = Request::Read { sector: 72, count: 100 };
+    let write = Request::Write {
+        sector: 72,
+        data: vec![7; 100 * 512],
+    };
+    let (end, replies, writes, _) = serve(
+        vec![
+            Do::Enable,
+            Do::Send(message(read)),
+            Do::Send(unlock()),
+            Do::Send(message(write)),
+            Do::Send(message(Request::Quit)),
+        ],
+        5000,
+    );
+    assert_eq!(end, Ok(End::Quit));
+    assert_eq!(replies, [0, 0, 0, 0]);
+    assert_eq!(writes, 1);
 }
 
 #[test]

@@ -12,6 +12,8 @@ jobs:
         run: make docker-check
       - name: the reader's writer on a real block device that is marked read-only
         run: make docker-block-test
+      - name: the reader's check over simulated USB
+        run: make docker-usb-test
       - name: Linux, Windows, arm64 and WebAssembly builds
         run: make docker-targets
       - name: the core built for the browser, the web screens with its records, the site against simulated devices

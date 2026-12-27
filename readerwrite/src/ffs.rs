@@ -19,9 +19,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
-/// The most one read or write of an endpoint takes. The kernel buffers each
-/// whole, so it stays small enough to be had.
-const CHUNK: usize = 64 << 10;
+/// The most one read or write of an endpoint takes: the i.MX USB controllers'
+/// driver (chipidea) refuses a longer one ("request length too big").
+const CHUNK: usize = 16 << 10;
 /// How often a cancel is repeated: a signal that arrives before the thread is
 /// in its call does nothing.
 const CANCEL_EVERY: Duration = Duration::from_millis(20);
@@ -147,6 +147,17 @@ impl<E: Endpoints> Link<'_, E> {
         }
     }
 
+    /// A transfer that failed while the computer was there is said: it is
+    /// taken for a computer that is gone, which waits for its answer in vain.
+    fn failed(&self, r: &Result<Msg, Stop>) {
+        if let Ok(Msg::Read(Err(e)) | Msg::Wrote(Err(e))) = r
+            // the kernel's word for a computer that let go
+            && e.raw_os_error() != Some(libc::ESHUTDOWN)
+        {
+            eprintln!("glassine-readerwrite: a USB transfer failed: {e}");
+        }
+    }
+
     /// Interrupts the operation until its end arrives.
     fn give_up(&mut self) {
         loop {
@@ -201,7 +212,8 @@ impl<E: Endpoints> Read for Link<'_, E> {
                     buf[..n].copy_from_slice(&b[..n]);
                     return Ok(n);
                 }
-                _ => {
+                r => {
+                    self.failed(&r);
                     self.stop.get_or_insert(Stop::Gone);
                     return Err(gone());
                 }
@@ -217,7 +229,8 @@ impl<E: Endpoints> Write for Link<'_, E> {
         }
         match self.operate(Op::Write(buf[..buf.len().min(CHUNK)].to_vec())) {
             Ok(Msg::Wrote(Ok(n))) if n > 0 => Ok(n),
-            _ => {
+            r => {
+                self.failed(&r);
                 self.stop.get_or_insert(Stop::Gone);
                 Err(gone())
             }
