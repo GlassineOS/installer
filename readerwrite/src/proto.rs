@@ -27,11 +27,21 @@ const QUIT: u8 = 10;
 pub const OK: u8 = 0;
 
 /// What the writer is, and the first sector as it is on the storage now.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Identity {
     pub sectors: u64,
     pub sector_size: u32,
     pub first_sector: [u8; 512],
+}
+
+/// Without the first sector: it can hold what belongs to one unit, which is never printed (FR-008).
+impl std::fmt::Debug for Identity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Identity")
+            .field("sectors", &self.sectors)
+            .field("sector_size", &self.sector_size)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -293,7 +293,9 @@ dependencies = [
  "glassine-installer",
  "glassine-installer-pc",
  "glassine-installer-pcwrite",
+ "glassine-installer-readerwrite",
  "glassine-installer-usb",
+ "libc",
  "pollster",
  "serde_json",
 ]

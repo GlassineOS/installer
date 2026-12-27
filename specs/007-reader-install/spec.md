@@ -153,7 +153,8 @@ installer has compared what it wrote with the backup.
   differs, the installer stops and says so. The maker's table has entries in the protected
   area, so it isn't checked like a new one: a restore is asked for separately, changes only
   the table's bytes in the first sector, and writes nothing else below the protected
-  area's end.
+  area's end. A restore that was cut short is remembered with the backup: until it has
+  been run again to its end, no installation starts.
 
 ## Success criteria
 
