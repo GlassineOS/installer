@@ -10,6 +10,8 @@ publish.workspace = true
 
 [dependencies]
 glassine-installer = { path = "../core" }
+# The e-reader's writer: its interface's class.
+glassine-installer-readerwrite = { path = "../readerwrite" }
 nusb = "0.2"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

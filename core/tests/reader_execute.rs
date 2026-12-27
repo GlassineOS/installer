@@ -134,9 +134,13 @@ fn backup_of(c: &mut Client<Loop>, store: &mut Store) -> Result<VerifiedBackup, 
 
 /// One run of the installer, from the reader's start.
 fn run_with(disk: SimDisk, book: &mut Book, store: &mut Store, images: &mut [Img; 4]) -> (Result<(), Stop>, SimDisk) {
+    run_again(disk, book, store, images, false)
+}
+
+fn run_again(disk: SimDisk, book: &mut Book, store: &mut Store, images: &mut [Img; 4], again: bool) -> (Result<(), Stop>, SimDisk) {
     let mut c = client(disk, SMALL_FLOOR);
     let [a, b, d, e] = images;
-    let result = backup_of(&mut c, store).and_then(|backup| install(&mut c, book, &backup, &setup(), &mut [a, b, d, e], &mut quiet));
+    let result = backup_of(&mut c, store).and_then(|backup| install(&mut c, book, &backup, &setup(), &mut [a, b, d, e], again, &mut quiet));
     (result, disk_of(c))
 }
 
@@ -208,6 +212,77 @@ fn a_full_install_writes_in_order_and_the_table_once_at_the_end() {
     newer[3] = Img(pattern(180 * 512, 9));
     let (result, again) = run_with(disk.restarted(), &mut book, &mut store, &mut newer);
     untouched(result, &again, "other images");
+}
+
+/// The images of a later release.
+fn newer() -> [Img; 4] {
+    [
+        Img(pattern(25 * 512, 11)),
+        Img(pattern(25 * 512, 11)),
+        Img(pattern(110 * 512, 12)),
+        Img(vec![0; 16 * 512]),
+    ]
+}
+
+fn holds(disk: &SimDisk, images: &[Img; 4]) -> bool {
+    images.iter().zip(&setup().layout.partitions).all(|(image, p)| {
+        let at = (p.start * 512) as usize;
+        disk.data[at..at + image.0.len()] == image.0[..]
+    })
+}
+
+/// FR-018: over a finished installation, cut at every write and resumed by a
+/// plain run; the backup is still the maker's storage and can be put back.
+#[test]
+fn a_new_installation_over_a_finished_one_cut_at_any_write() {
+    let (disk, book, store) = done();
+    let (result, whole) = run_again(disk.restarted(), &mut book.clone(), &mut store.clone(), &mut newer(), true);
+    result.unwrap();
+    assert!(holds(&whole, &newer()));
+    let writes = whole.log.len();
+    for n in 1..=writes {
+        for torn in [Torn::Nothing, Torn::Half, Torn::AllButOneSector, Torn::All] {
+            let (mut book, mut store) = (book.clone(), store.clone());
+            let mut start = disk.restarted();
+            start.cut = Some((n, torn));
+            let (result, cut) = run_again(start, &mut book, &mut store, &mut newer(), true);
+            assert!(result.is_err(), "write {n} {torn:?}");
+            protected_kept(&cut);
+            let record = book.record.clone().unwrap();
+            assert!(record.again && !record.finished, "write {n} {torn:?}");
+            let (result, disk) = run_with(cut.restarted(), &mut book, &mut store, &mut newer());
+            result.unwrap_or_else(|e| panic!("write {n} {torn:?}: {e}"));
+            protected_kept(&disk);
+            assert!(holds(&disk, &newer()), "write {n} {torn:?}");
+            assert_eq!(disk.data[440..444], setup().layout.table_fields()[..4]);
+            assert_eq!(disk.data[446..510], setup().layout.table_fields()[4..]);
+            let record = book.record.clone().unwrap();
+            assert!(record.finished && !record.again);
+            assert!(store.data == vendor_disk(SECTORS).data);
+            let (result, disk) = run_restore(disk.restarted(), &mut book, &mut store);
+            result.unwrap();
+            assert!(disk.data == vendor_disk(SECTORS).data);
+        }
+    }
+}
+
+/// Asked for where nothing is finished, it changes nothing about the rules.
+#[test]
+fn a_new_installation_needs_a_finished_one_and_this_reader() {
+    let (mut book, mut store) = (Book::default(), Store::default());
+    let (result, disk) = run_again(vendor_disk(SECTORS), &mut book, &mut store, &mut images(), true);
+    result.unwrap();
+    installed(&disk);
+    // the table isn't the installation's any more
+    let (_, mut book, mut store) = done();
+    let (result, disk) = run_again(vendor_disk(SECTORS), &mut book, &mut store, &mut newer(), true);
+    assert!(result.is_err() && disk.log.is_empty());
+    // another reader's protected area
+    let (disk, mut book, mut store) = done();
+    let mut other = disk.restarted();
+    other.data[10 * 512] ^= 1;
+    let (result, disk) = run_again(other, &mut book, &mut store, &mut newer(), true);
+    assert!(result.is_err() && disk.log.is_empty());
 }
 
 #[test]

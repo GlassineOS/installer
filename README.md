@@ -28,13 +28,12 @@ One flow for every machine: **inspect → plan → confirm → back up → insta
 - **Verify:** an installation is done only after the device has booted GlassineOS and that
   boot has been accepted.
 
-An e-reader's installation ([`specs/007-reader-install`](specs/007-reader-install/spec.md)) is
-partly there: `readerwrite/` is the program that would run on the reader, in a Linux started into
-its memory, and write its storage, refusing by itself anything in the protected area; the core's
-`reader_execute` carries out the installation and the restore through it. No command, screen or
-memory system uses either yet. They are built and tested only against simulated disks and plain
-files (`core/tests/reader_execute.rs`, `readerwrite/tests`), never run on a device, and the
-program has not been run on a real block device or built for the reader's processor.
+An e-reader's installation ([`specs/007-reader-install`](specs/007-reader-install/spec.md)) has a
+first command line, `glassine-install reader check`, `install` and `restore`, for the Tolino
+Vision 3 HD from a Linux computer (below). It has not run on a device. It is tried against the
+writer program (`readerwrite/`) on a file that stands for an invented reader's storage; the USB
+side of both ends (FunctionFS on the reader, the computer's transfers) is tested only with fake
+endpoints.
 
 What differs between machines comes from a **device description** (how to recognise the
 device, its capabilities, its partitions, its device data) and the **backend** of its
@@ -180,6 +179,23 @@ note and the end, instead of the text), `--confirmation TEXT` (what the person p
 place of typing `CONFIRM`) and `--confirmed-plan PLAN.json` (the plan the person saw: if the
 plan now differs, nothing is written and the end record says `refused`). `resume` takes
 `--events`. `make check` tests the helper (`python3 -m unittest discover -s window/test`).
+
+### E-reader
+
+For the Tolino Vision 3 HD, on Linux only for now, and not yet run on a device:
+
+```sh
+glassine-install reader check   --release-dir DIR
+glassine-install reader install --release-dir DIR --backup DIR
+glassine-install reader restore --release-dir DIR --backup DIR
+```
+
+`--release-dir` is a release made for the reader, with its memory system. Put the reader into its
+boot loader mode first; the program says how when it finds none. `check` writes nothing. `install`
+backs the whole storage up, shows the plan and writes only after you type `ERASE`. Run the same
+command again if it was cut; over a finished installation it asks, then installs anew. Keep the backup folder private: it holds the reader's serial number
+and your books. `sudo glassine-install host-setup` once lets it run
+without `sudo`.
 
 ## The screens
 

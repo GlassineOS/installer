@@ -496,8 +496,9 @@ impl<T: Transport> Session<T> {
     }
 
     /// `download` of `image`, then `boot`: the boot loader starts the image
-    /// from memory. Only [`crate::ram_backup`] calls this; no public session
-    /// sends either command. Under equal-length framing the image is
+    /// from memory. Only [`crate::ram_backup`] and
+    /// [`crate::reader_facts::start_memory_system`] call this; no public
+    /// session sends either command. Under equal-length framing the image is
     /// NUL-padded to a whole number of transfers, each one exactly the
     /// framing's length, and the download announces the padded size.
     pub(crate) async fn download_and_boot(&mut self, image: &[u8]) -> Result<(), FbError> {

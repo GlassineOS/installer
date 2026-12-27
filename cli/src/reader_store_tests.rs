@@ -66,6 +66,7 @@ fn record() -> Record {
         table_begun: false,
         finished: false,
         restoring: false,
+        again: false,
     }
 }
 
@@ -460,7 +461,7 @@ fn run(dir: &Path, c: &mut Client<Loop>) -> Result<(), Stop> {
         None => take_backup(c, store, FLOOR, 8, &mut quiet)?,
     };
     let [a, b, d, e] = &mut images();
-    install(c, journal, &backup, &setup(), &mut [a, b, d, e], &mut quiet)
+    install(c, journal, &backup, &setup(), &mut [a, b, d, e], false, &mut quiet)
 }
 
 #[test]

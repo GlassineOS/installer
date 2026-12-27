@@ -23,6 +23,24 @@ pub const RULES_DIR: &str = "/etc/udev/rules.d";
 /// Qualcomm emergency download mode (05c6:9008) as a serial port.
 pub const HELD_BY: &[(&str, &str)] = &[("emergency-download", "qcserial")];
 
+/// The e-reader's two modes (specs/007-reader-install), which no description
+/// names: its boot loader, and the memory system's writer.
+const READER: &[(&str, &str, Option<&str>, &str, &str)] = &[
+    ("18d1", "0d02", None, "fastboot", "tolino-vision3hd:fastboot"),
+    ("1d6b", "0104", Some("ff-47-57"), "ram", "tolino-vision3hd:ram"),
+];
+
+fn reader_modes() -> impl Iterator<Item = UsbMode> {
+    READER.iter().map(|&(v, p, interface, kind, mode)| UsbMode {
+        vendor_id: v.into(),
+        product_id: p.into(),
+        interface: interface.map(Into::into),
+        kinds: vec![kind.into()],
+        modes: vec![mode.into()],
+        release_driver: None,
+    })
+}
+
 /// One USB id the installer talks to, with the modes that use it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct UsbMode {
@@ -86,8 +104,8 @@ pub fn udev_rules(descs: &[&Description]) -> String {
     let mut out = String::from(
         "# SPDX-License-Identifier: GPL-2.0-or-later
 # The GlassineOS installer's host setup for Linux, made by `glassine-install
-# host-setup` from the device descriptions the installer ships, one entry per
-# USB mode they name. Installed as /etc/udev/rules.d/70-glassine-installer.rules.
+# host-setup` from the device descriptions the installer ships and the e-reader's
+# modes, one entry per USB mode. Installed as /etc/udev/rules.d/70-glassine-installer.rules.
 #
 # Each mode: TAG+=\"uaccess\" lets the person logged in at this computer open the
 # device, from the command line or a browser, without root (73-seat-late.rules
@@ -109,7 +127,7 @@ SUBSYSTEM!=\"usb\", GOTO=\"glassine_installer_end\"
 ENV{DEVTYPE}==\"usb_device\", ENV{ID_USB_INTERFACES}==\"\", IMPORT{builtin}=\"usb_id\"
 ",
     );
-    for m in usb_modes(descs) {
+    for m in usb_modes(descs).into_iter().chain(reader_modes()) {
         let (v, p) = (&m.vendor_id, &m.product_id);
         out.push_str(&format!(
             "\n# {v}:{p}{}: {}\n",

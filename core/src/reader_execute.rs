@@ -204,6 +204,10 @@ pub struct VerifiedBackup {
     first_sector: [u8; 512],
     /// taken in this run, so the storage is as it holds it
     fresh: bool,
+    /// the chunk the pieces were hashed in
+    chunk: u32,
+    /// sha256 of each chunk of the stored copy
+    pieces: Vec<[u8; 32]>,
 }
 
 impl VerifiedBackup {
@@ -266,7 +270,9 @@ pub fn take_backup(reader: &mut dyn Reader, store: &mut dyn BackupStore, floor: 
         progress("backup", (at + n as u64) * SECTOR, bytes);
     }
     store.sync().map_err(computer)?;
+    let mut pieces = vec![];
     let (sha256, protected_sha256, first_sector) = stored(store, id.sectors, floor, chunk, &mut |at, b| {
+        pieces.push(Sha256::digest(b).into());
         let second = reader.hash(at, b.len() as u64 / SECTOR)?;
         if second[..] != Sha256::digest(b)[..] {
             return Err(refused("the second read of the storage differs from the backup: nothing is written"));
@@ -289,6 +295,8 @@ pub fn take_backup(reader: &mut dyn Reader, store: &mut dyn BackupStore, floor: 
         manifest,
         first_sector,
         fresh: true,
+        chunk,
+        pieces,
     })
 }
 
@@ -302,7 +310,11 @@ pub fn reopen_backup(store: &mut dyn BackupStore, chunk: u32) -> Result<Verified
     if manifest.format != 1 || manifest.floor < 2 || manifest.disk_sectors <= manifest.floor || manifest.disk_sectors > u64::MAX / SECTOR {
         return Err(refused("the backup's manifest isn't one this installer wrote"));
     }
-    let (sha256, protected, first_sector) = stored(store, manifest.disk_sectors, manifest.floor, chunk, &mut |_, _| Ok(()))?;
+    let mut pieces = vec![];
+    let (sha256, protected, first_sector) = stored(store, manifest.disk_sectors, manifest.floor, chunk, &mut |_, b| {
+        pieces.push(Sha256::digest(b).into());
+        Ok(())
+    })?;
     if sha256 != manifest.sha256 || protected != manifest.protected_sha256 || hex(&first_sector) != manifest.first_sector {
         return Err(refused("the backup is damaged: it isn't what was verified when it was taken"));
     }
@@ -310,6 +322,8 @@ pub fn reopen_backup(store: &mut dyn BackupStore, chunk: u32) -> Result<Verified
         manifest,
         first_sector,
         fresh: false,
+        chunk,
+        pieces,
     })
 }
 
@@ -336,6 +350,10 @@ pub struct Record {
     /// a restore has begun and hasn't ended
     #[serde(default)]
     pub restoring: bool,
+    /// installs over a finished installation: the table was already the new
+    /// one at the start, so the table alone doesn't say that everything is there
+    #[serde(default)]
+    pub again: bool,
 }
 
 /// Where the record is kept.
@@ -404,14 +422,30 @@ fn image_sha(image: &mut dyn Image) -> Result<String, Stop> {
     Ok(hex(&h.finalize()))
 }
 
+/// Whether the storage is still what the backup holds, asked chunk by chunk:
+/// one hash of a whole storage would take longer than a transfer may.
+fn unchanged(reader: &mut dyn Reader, backup: &VerifiedBackup, progress: &mut Progress) -> Result<bool, Stop> {
+    let sectors = backup.manifest.disk_sectors;
+    for ((at, n), piece) in chunks(0, sectors, backup.chunk).zip(&backup.pieces) {
+        if reader.hash(at, n as u64)? != *piece {
+            return Ok(false);
+        }
+        progress("compare with the backup", (at + n as u64) * SECTOR, sectors * SECTOR);
+    }
+    Ok(true)
+}
+
 /// Installs the four images (boot, trial, system, data), or finishes what a
-/// cut run left.
+/// cut run left. Over an installation the record calls finished it writes
+/// nothing, unless `again` asks for a new one: the four partitions are then
+/// written anew, with these images.
 pub fn install(
     reader: &mut dyn Reader,
     journal: &mut dyn Journal,
     backup: &VerifiedBackup,
     setup: &Setup,
     images: &mut [&mut dyn Image; 4],
+    again: bool,
     progress: &mut Progress,
 ) -> Result<(), Stop> {
     let m = &backup.manifest;
@@ -453,9 +487,23 @@ pub fn install(
             table_begun: false,
             finished: false,
             restoring: false,
+            again: false,
         },
     };
-    if (record.finished || current == target) && record.images != shas {
+    if again && record.finished && current == target {
+        record = Record {
+            images: shas.clone(),
+            begun: true,
+            done: [false; 4],
+            table_begun: true,
+            finished: false,
+            again: true,
+            ..record
+        };
+    }
+    // Set until the new installation is finished: the partitions decide then.
+    let again = record.again && !record.finished;
+    if !again && (record.finished || current == target) && record.images != shas {
         return Err(refused("the reader already has the new table, written with other images"));
     }
     if record.finished {
@@ -464,7 +512,7 @@ pub fn install(
             false => Err(refused("the record says the installation is finished, but the table isn't its table")),
         };
     }
-    if current == target {
+    if current == target && !again {
         // The table is written last: with it, everything is there.
         if !record.table_begun {
             return Err(refused("the storage already has the new table, which this installation didn't write"));
@@ -477,7 +525,7 @@ pub fn install(
         return Err(refused("the partition table changed since the backup"));
     }
     // Before the first write the backup must still be what the storage holds.
-    if !record.begun && !backup.fresh && hex(&reader.hash(0, m.disk_sectors)?) != m.sha256 {
+    if !record.begun && !backup.fresh && !unchanged(reader, backup, progress)? {
         return Err(refused(
             "the storage changed since this backup was taken, and no record says an installation did it; if the reader was used since, take a new backup into another folder and keep this one",
         ));
@@ -526,6 +574,7 @@ pub fn install(
     }
     same_reader(reader, backup)?;
     record.finished = true;
+    record.again = false;
     journal.save(&record).map_err(computer)
 }
 

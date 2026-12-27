@@ -58,6 +58,19 @@ fn every_usb_mode_of_every_description_is_covered() {
     assert!(n > 0, "no USB mode in the shipped descriptions");
 }
 
+#[test]
+fn the_e_readers_modes_are_covered() {
+    let rules = host_setup::udev_rules(&[]);
+    let rule = |ids: &str| {
+        rules
+            .lines()
+            .find(|l| l.starts_with("ENV{DEVTYPE}") && l.contains(ids) && l.contains("uaccess"))
+    };
+    assert!(rule("ATTR{idVendor}==\"18d1\", ATTR{idProduct}==\"0d02\"").is_some());
+    let ram = rule("ATTR{idVendor}==\"1d6b\", ATTR{idProduct}==\"0104\"").unwrap();
+    assert!(ram.contains("==\"*:ff4757:*\""), "{ram}");
+}
+
 /// The emergency download mode's interface is unbound from qcserial for its
 /// id only; no other mode lets go of a driver, and no module is blacklisted.
 #[test]

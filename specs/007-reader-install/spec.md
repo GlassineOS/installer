@@ -1,7 +1,7 @@
 # Feature Specification: Install the Reader on an e-reader
 
 **Feature branch:** `reader-install`
-**Created:** 2026-12-26 · **Status:** Accepted 2026-12-26; nothing is built
+**Created:** 2026-12-26 · **Status:** Accepted 2026-12-26, FR-013 and FR-018 changed 2026-12-27; built for the command line on Linux, not run on a device
 **Builds on:** [001-install-from-stock](../001-install-from-stock/spec.md),
 [002-device-description](../002-device-description/spec.md) · **Consumes:**
 [images spec 006](https://github.com/GlassineOS/images/blob/main/specs/006-reader-image/spec.md)
@@ -56,8 +56,9 @@ and on starts the maker's system.
 
 **Given** a confirmed plan and a verified backup,
 **When** the installation runs,
-**Then** the reader restarts into GlassineOS, shows its first screen the right way up, and
-the installer reports success only after the installed system has said so itself.
+**Then** every part is written and compared, the reader restarts into GlassineOS and shows
+its first screen the right way up. The installer says that it can't see that screen, what the
+person should see and by when, and what to do if it doesn't come.
 
 ### Scenario 3 – The cable comes out (P1)
 
@@ -137,9 +138,11 @@ installer has compared what it wrote with the backup.
 - **FR-012**: After every single write, whatever comes next, the boot loader mode can be
   reached with the buttons. No step may use a boot loader operation that erases the data
   partition or asks the maker's recovery to do so.
-- **FR-013**: The restart goes into the trial partition first, once. When
-  the installed system has come up and said so, it makes the boot partition the one that
-  starts. If it doesn't come up, the installer says so and names the way on.
+- **FR-013**: The boot and the trial partition get the same boot image, and the restart goes
+  into the boot partition. (Until 2026-12-27 this asked for the trial partition first. With
+  the same image in both that shows nothing more, and the installed system has no way to
+  report to the computer.) The installer names the way on in case nothing appears. The trial
+  partition is for updates (images spec 006).
 
 ### The result
 
@@ -155,6 +158,12 @@ installer has compared what it wrote with the backup.
   the table's bytes in the first sector, and writes nothing else below the protected
   area's end. A restore that was cut short is remembered with the backup: until it has
   been run again to its end, no installation starts.
+
+- **FR-018**: Over a finished installation the person can install anew, with the same or
+  another release and the folder of the first installation. It is asked for and confirmed
+  separately, and says that the installed system and everything saved in it goes and isn't
+  backed up. The backup of the maker's system stays as it is. FR-006, FR-010 and FR-012
+  apply; after a cut the same command finishes it.
 
 ## Success criteria
 

@@ -9,6 +9,7 @@ use crate::{FLOOR, SECTOR};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::ops::Range;
+use std::path::PathBuf;
 
 /// How much is read at once for a hash.
 const HASH_STEP: u64 = 1 << 20;
@@ -29,6 +30,8 @@ pub struct Server<D> {
     disk: D,
     floor: u64,
     unlocked: Option<Unlocked>,
+    /// the file `Facts` passes on
+    facts: Option<PathBuf>,
 }
 
 fn sha(b: &[u8]) -> [u8; 32] {
@@ -47,7 +50,14 @@ impl<D: Disk> Server<D> {
             // the first sector is never data
             floor: floor.max(1),
             unlocked: None,
+            facts: None,
         }
+    }
+
+    /// The file the `Facts` request passes on, read again at every request.
+    pub fn with_facts(mut self, file: Option<PathBuf>) -> Server<D> {
+        self.facts = file;
+        self
     }
 
     pub fn disk(&self) -> &D {
@@ -161,7 +171,20 @@ impl<D: Disk> Server<D> {
                 Ok(vec![])
             }
             Request::Quit => Ok(vec![]),
+            Request::Facts => self.facts(),
         }
+    }
+
+    fn facts(&self) -> Result<Vec<u8>, Error> {
+        let file = self.facts.as_ref().ok_or_else(|| Error::refused("the writer was started without facts"))?;
+        let mut b = vec![];
+        std::fs::File::open(file)
+            .and_then(|f| f.take(proto::MAX_FACTS as u64 + 1).read_to_end(&mut b))
+            .map_err(|e| Error::failed(format!("the facts can't be read: {e}")))?;
+        if b.len() > proto::MAX_FACTS {
+            return Err(Error::failed("the facts are too long"));
+        }
+        Ok(b)
     }
 
     fn sectors(&self) -> u64 {
