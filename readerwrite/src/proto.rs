@@ -23,6 +23,10 @@ const FLUSH: u8 = 7;
 const WRITE_TABLE: u8 = 8;
 const RESTORE_TABLE: u8 = 9;
 const QUIT: u8 = 10;
+const FACTS: u8 = 11;
+
+/// The longest facts text the writer passes on.
+pub const MAX_FACTS: usize = 4096;
 
 pub const OK: u8 = 0;
 
@@ -129,6 +133,8 @@ pub enum Request {
         fields: TableFields,
     },
     Quit,
+    /// What the memory system says about the reader, as `KEY=VALUE` lines.
+    Facts,
 }
 
 struct Body<'a>(&'a [u8]);
@@ -229,6 +235,7 @@ impl Request {
                 RESTORE_TABLE
             }
             Request::Quit => QUIT,
+            Request::Facts => FACTS,
         };
         (op, b)
     }
@@ -259,6 +266,7 @@ impl Request {
             WRITE_TABLE => Request::WriteTable { layout: b.layout()? },
             RESTORE_TABLE => Request::RestoreTable { fields: b.array()? },
             QUIT => Request::Quit,
+            FACTS => Request::Facts,
             _ => return Err(Error::protocol(format!("the writer doesn't know request {op}"))),
         };
         b.end()?;

@@ -16,6 +16,7 @@ use glassine_installer::fastboot::{FB_CLASS, FB_PROTOCOL, FB_SUBCLASS, FbError, 
 use glassine_installer::glassine_read::{RR_CLASS, RR_PROTOCOL, RR_SUBCLASS};
 use glassine_installer::inspect::UsbIds;
 use glassine_installer::sahara::{EDL_PRODUCT_ID, EDL_VENDOR_ID};
+use glassine_installer_readerwrite::{USB_CLASS, USB_PROTOCOL, USB_SUBCLASS};
 use nusb::transfer::{Bulk, Direction, EndpointType, In, Out, TransferError};
 use nusb::{Device, Interface};
 use std::fmt;
@@ -95,6 +96,9 @@ pub enum Kind {
     /// first interface with a bulk IN and a bulk OUT endpoint, whatever its
     /// class.
     Emergency,
+    /// The writer in an e-reader's memory system (`readerwrite/`), for
+    /// [`blocking::BulkStream`].
+    ReaderWrite,
 }
 
 impl Kind {
@@ -105,6 +109,7 @@ impl Kind {
             Kind::Fastboot => Some((FB_CLASS, FB_SUBCLASS, FB_PROTOCOL)),
             Kind::RamRead => Some((RR_CLASS, RR_SUBCLASS, RR_PROTOCOL)),
             Kind::Emergency => None,
+            Kind::ReaderWrite => Some((USB_CLASS, USB_SUBCLASS, USB_PROTOCOL)),
         }
     }
 }
@@ -218,10 +223,91 @@ impl UsbTransport {
     }
 }
 
+/// A transport as a blocking `Read + Write`, for a protocol that is a byte
+/// stream (the e-reader's writer).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod blocking {
+    use std::io::{self, Read, Write};
+    use std::time::Duration;
+
+    /// The most one transfer carries.
+    pub const TRANSFER: usize = 1 << 20;
+    /// The bound on one transfer: the writer's answer waits for its flush, or
+    /// its hash of up to 64 MiB, on a slow eMMC.
+    pub const TIMEOUT: Duration = Duration::from_secs(120);
+
+    /// One bulk transfer each way.
+    pub trait BulkPipe {
+        fn max_packet(&self) -> usize;
+        fn bulk_out(&mut self, data: &[u8]) -> io::Result<()>;
+        /// At most `len` bytes, `len` being a multiple of the packet size.
+        fn bulk_in(&mut self, len: usize) -> io::Result<Vec<u8>>;
+    }
+
+    /// Reads exactly what is asked, whatever the transfers bring: what comes
+    /// beyond it waits for the next read.
+    pub struct BulkStream<P> {
+        pipe: P,
+        held: Vec<u8>,
+        at: usize,
+    }
+
+    impl<P: BulkPipe> BulkStream<P> {
+        pub fn new(pipe: P) -> BulkStream<P> {
+            BulkStream { pipe, held: vec![], at: 0 }
+        }
+
+        pub fn into_pipe(self) -> P {
+            self.pipe
+        }
+    }
+
+    impl<P: BulkPipe> Read for BulkStream<P> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if buf.is_empty() {
+                return Ok(0);
+            }
+            // a zero-length packet says nothing; a device that sends only
+            // those isn't answering
+            for _ in 0..8 {
+                if self.at < self.held.len() {
+                    break;
+                }
+                let packet = self.pipe.max_packet().max(1);
+                let want = buf.len().min(TRANSFER).div_ceil(packet) * packet;
+                self.held = self.pipe.bulk_in(want)?;
+                self.at = 0;
+            }
+            let n = buf.len().min(self.held.len() - self.at);
+            if n == 0 {
+                return Err(io::Error::other("the device sends nothing"));
+            }
+            buf[..n].copy_from_slice(&self.held[self.at..self.at + n]);
+            self.at += n;
+            Ok(n)
+        }
+    }
+
+    impl<P: BulkPipe> Write for BulkStream<P> {
+        fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+            let n = data.len().min(TRANSFER);
+            if n > 0 {
+                self.pipe.bulk_out(&data[..n])?;
+            }
+            Ok(n)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
     use super::*;
     use nusb::MaybeFuture;
+    use std::io;
 
     /// The one connected fastboot device.
     pub fn find() -> Result<nusb::DeviceInfo, OpenError> {
@@ -282,7 +368,64 @@ mod native {
             _ => dev.claim_interface(n).wait(),
         }
         .map_err(open_error)?;
-        Ok((endpoints(intf, o, i)?, ids))
+        let mut t = endpoints(intf, o, i)?;
+        if kind == Kind::ReaderWrite {
+            t.start_in_step()?;
+        }
+        Ok((t, ids))
+    }
+
+    impl UsbTransport {
+        /// A computer that was stopped in the middle of a message left the
+        /// writer waiting for the rest of it: setting the interface anew and
+        /// clearing both endpoints makes it start again, locked.
+        fn start_in_step(&mut self) -> Result<(), OpenError> {
+            let o = self.open.as_mut().ok_or(OpenError::NoDevice)?;
+            o._intf.set_alt_setting(0).wait().map_err(open_error)?;
+            o.out.clear_halt().wait().map_err(open_error)?;
+            o.inp.clear_halt().wait().map_err(open_error)
+        }
+    }
+
+    impl blocking::BulkPipe for UsbTransport {
+        fn max_packet(&self) -> usize {
+            self.open.as_ref().map_or(512, |o| o.inp.max_packet_size().max(1))
+        }
+
+        fn bulk_out(&mut self, data: &[u8]) -> io::Result<()> {
+            let timeout = self.timeout;
+            let o = self.open.as_mut().ok_or_else(closed)?;
+            let c = o.out.transfer_blocking(data.to_vec().into(), timeout);
+            let r = completed(c.status, "sending");
+            trace("OUT", data, &r);
+            r.map_err(to_io)?;
+            match c.actual_len == data.len() {
+                true => Ok(()),
+                false => Err(io::Error::other("a transfer was sent only in part")),
+            }
+        }
+
+        fn bulk_in(&mut self, len: usize) -> io::Result<Vec<u8>> {
+            let timeout = self.timeout;
+            let o = self.open.as_mut().ok_or_else(closed)?;
+            let buf = o.inp.allocate(len);
+            let c = o.inp.transfer_blocking(buf, timeout);
+            let r = completed(c.status, "waiting for an answer");
+            trace(" IN", &c.buffer[..c.actual_len], &r);
+            r.map_err(to_io)?;
+            Ok(c.buffer[..c.actual_len].to_vec())
+        }
+    }
+
+    fn closed() -> io::Error {
+        io::Error::other("the connection was closed")
+    }
+
+    fn to_io(e: FbError) -> io::Error {
+        match e {
+            FbError::Timeout(_) => io::Error::new(io::ErrorKind::TimedOut, e.to_string()),
+            e => io::Error::other(e.to_string()),
+        }
     }
 
     /// `GLASSINE_USB_TRACE=1`: every bulk transfer on stderr, for debugging
@@ -625,5 +768,51 @@ mod tests {
         );
         // All NULs: not text.
         assert!(trace_line(0.0, " IN", &[0; 4], &Ok(())).ends_with("ok 00 00 00 00"));
+    }
+
+    struct Pipe {
+        replies: std::collections::VecDeque<Vec<u8>>,
+        asked: Vec<usize>,
+        sent: Vec<usize>,
+    }
+
+    impl blocking::BulkPipe for Pipe {
+        fn max_packet(&self) -> usize {
+            512
+        }
+        fn bulk_out(&mut self, data: &[u8]) -> std::io::Result<()> {
+            self.sent.push(data.len());
+            Ok(())
+        }
+        fn bulk_in(&mut self, len: usize) -> std::io::Result<Vec<u8>> {
+            self.asked.push(len);
+            self.replies.pop_front().ok_or_else(|| std::io::ErrorKind::TimedOut.into())
+        }
+    }
+
+    #[test]
+    fn a_stream_reads_what_is_asked_and_keeps_the_rest() {
+        use std::io::{Read, Write};
+        let mut pipe = Pipe {
+            replies: Default::default(),
+            asked: vec![],
+            sent: vec![],
+        };
+        // a head and a body in one transfer, then a body in two with an empty one between
+        pipe.replies.extend([vec![1; 20], vec![2; 1 << 20], vec![], vec![3; 7]]);
+        let mut s = blocking::BulkStream::new(pipe);
+        let mut head = [0; 9];
+        s.read_exact(&mut head).unwrap();
+        let mut rest = [0; 11];
+        s.read_exact(&mut rest).unwrap();
+        assert_eq!((head, rest), ([1; 9], [1; 11]));
+        let mut body = vec![0; (1 << 20) + 7];
+        s.read_exact(&mut body).unwrap();
+        assert!(body[..1 << 20].iter().all(|&b| b == 2) && body[1 << 20..] == [3; 7]);
+        assert_eq!(s.read(&mut head).unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+        s.write_all(&vec![0; (2 << 20) + 5]).unwrap();
+        let pipe = s.into_pipe();
+        assert_eq!(pipe.asked, [512, 1 << 20, 512, 512, 512]);
+        assert_eq!(pipe.sent, [1 << 20, 1 << 20, 5]);
     }
 }

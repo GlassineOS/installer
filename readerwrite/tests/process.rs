@@ -156,3 +156,51 @@ fn the_program_refuses_what_isnt_a_disk() {
         assert!(!child.wait().unwrap().success(), "{path}");
     }
 }
+
+#[test]
+fn the_program_passes_the_facts_on_as_the_file_holds_them_now() {
+    let image = Image::new("facts");
+    let facts = image.0.with_extension("facts");
+    let _ = std::fs::remove_file(&facts);
+    let ask = |args: &[&std::ffi::OsStr]| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_glassine-readerwrite"))
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pipe = Pipe(child.stdin.take().unwrap(), child.stdout.take().unwrap());
+        (child, Client::new(pipe))
+    };
+    let (mut child, mut c) = ask(&[image.0.as_os_str()]);
+    assert_eq!(c.facts().unwrap_err().kind, ErrorKind::Refused);
+    drop(c);
+    child.wait().unwrap();
+
+    let (mut child, mut c) = ask(&["--facts".as_ref(), facts.as_os_str(), image.0.as_os_str()]);
+    assert_eq!(c.facts().unwrap_err().kind, ErrorKind::Failed);
+    for text in [&b"battery=50\n"[..], b"battery=51\n"] {
+        std::fs::write(&facts, text).unwrap();
+        assert_eq!(c.facts().unwrap(), text);
+    }
+    std::fs::write(&facts, vec![b'x'; 4096]).unwrap();
+    assert_eq!(c.facts().unwrap().len(), 4096);
+    std::fs::write(&facts, vec![b'x'; 4097]).unwrap();
+    assert_eq!(c.facts().unwrap_err().kind, ErrorKind::Failed);
+    c.quit().unwrap();
+    assert!(child.wait().unwrap().success());
+    let _ = std::fs::remove_file(&facts);
+}
+
+#[test]
+fn a_wrong_command_line_is_refused() {
+    for args in [&[][..], &["a", "b"], &["--ffs"], &["--idle", "5", "x"], &["--ffs", "d", "--idle", "0", "x"]] {
+        let status = Command::new(env!("CARGO_BIN_EXE_glassine-readerwrite"))
+            .args(args)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(64), "{args:?}");
+    }
+}

@@ -298,6 +298,7 @@ dependencies = [
  "libc",
  "pollster",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -352,6 +353,7 @@ name = "glassine-installer-usb"
 version = "0.1.0"
 dependencies = [
  "glassine-installer",
+ "glassine-installer-readerwrite",
  "js-sys",
  "nusb",
  "wasm-bindgen-futures",

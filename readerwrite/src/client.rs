@@ -96,6 +96,11 @@ impl<S: Read + Write> Client<S> {
         self.done(Request::RestoreTable { fields: *fields })
     }
 
+    /// The memory system's facts about the reader.
+    pub fn facts(&mut self) -> Result<Vec<u8>, Error> {
+        self.ask(Request::Facts)
+    }
+
     pub fn quit(&mut self) -> Result<(), Error> {
         self.done(Request::Quit)
     }

@@ -12,10 +12,16 @@
 //!   ever changed, from a layout, never from a sector sent to it.
 //!
 //! [`server`] holds these rules over a [`disk::Disk`]; [`client`] is the
-//! computer's side of the stream.
+//! computer's side of the stream; [`ffs`] carries it over USB on the reader.
+
+// the simulated disk of the tests names the crate from outside
+#[cfg(test)]
+extern crate self as glassine_installer_readerwrite;
 
 pub mod client;
 pub mod disk;
+#[cfg(target_os = "linux")]
+pub mod ffs;
 pub mod layout;
 pub mod proto;
 pub mod server;
@@ -24,6 +30,11 @@ pub use client::Client;
 pub use layout::{Layout, Partition, TableFields};
 pub use proto::{Error, ErrorKind, Identity};
 pub use server::Server;
+
+/// The writer's USB interface: vendor class, 'G', 'W'.
+pub const USB_CLASS: u8 = 0xff;
+pub const USB_SUBCLASS: u8 = 0x47;
+pub const USB_PROTOCOL: u8 = 0x57;
 
 /// The only sector size the writer writes.
 pub const SECTOR: u64 = 512;

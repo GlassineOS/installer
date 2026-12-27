@@ -20,12 +20,12 @@ mod emergency_read;
 mod emergency_try;
 mod host_setup;
 mod install;
+#[cfg(target_os = "linux")]
+mod reader;
+#[cfg(target_os = "linux")]
+mod reader_store;
 mod restore;
 mod supplied_check;
-// The e-reader's folder on the computer; no command uses it yet.
-#[cfg(target_os = "linux")]
-#[cfg_attr(not(test), allow(dead_code))]
-mod reader_store;
 
 include!(concat!(env!("OUT_DIR"), "/embedded.rs"));
 
@@ -49,6 +49,9 @@ pub(crate) const USAGE: &str = "usage:
                            [--confirmation TEXT --confirmed-plan PLAN.json] [--events]
   glassine-install resume --record PATH [--backup DIR] [--events]
   glassine-install restore --pc --backup DIR [--disk N] [--root DIR]
+  glassine-install reader check --release-dir DIR
+  glassine-install reader install --release-dir DIR --backup DIR [--yes-erase]
+  glassine-install reader restore --release-dir DIR --backup DIR [--yes-erase]
   glassine-install schema
   glassine-install lock-unpinned LOCKFILE
 
@@ -160,6 +163,14 @@ back, and puts back the firmware's boot entries and boot order the backup holds 
 since stay, outside the boot order). The file systems come back as they were; their free space
 is not kept and holds whatever the disk held. A cut restore is run again with the same command.
 
+reader installs GlassineOS on an e-reader (Tolino Vision 3 HD; Linux only for now; not yet run on
+a device). It starts the release's memory system from the boot loader's memory, over USB, unless
+that already runs. check recognises the reader and says what an installation would do; it writes
+nothing. install backs the whole storage up into --backup DIR (new, or the folder of an earlier
+run), shows the plan, and after ERASE is typed (or --yes-erase) writes the system, reading every
+part back. It writes nothing before the sector where the maker's logo ends. A cut installation is
+finished by the same command; restore puts the backup back.
+
 host-setup sets this computer up once to reach the devices' USB modes, from the descriptions'
 modes. On Linux, as root (sudo glassine-install host-setup), it writes the udev rules file
 /etc/udev/rules.d/70-glassine-installer.rules, reloads udev and re-triggers the USB devices
@@ -186,6 +197,7 @@ fn main() -> ExitCode {
         Some("install") => install::install_cmd(&args[1..]),
         Some("resume") => install::resume_cmd(&args[1..]),
         Some("restore") => restore::restore_cmd(&args[1..]),
+        Some("reader") => reader_cmd(&args[1..]),
         Some("schema") => {
             println!("{}", serde_json::to_string_pretty(&format1::json_schema()).unwrap());
             Ok(ExitCode::SUCCESS)
@@ -204,6 +216,14 @@ fn main() -> ExitCode {
             ExitCode::from(64)
         }
     }
+}
+
+#[cfg(target_os = "linux")]
+use reader::reader_cmd;
+
+#[cfg(not(target_os = "linux"))]
+fn reader_cmd(_: &[String]) -> Result<ExitCode, String> {
+    Err("the e-reader commands (reader) work on Linux only for now".into())
 }
 
 fn read(p: &Path) -> Result<String, String> {

@@ -41,7 +41,7 @@ const RAM_TRANSFER_TIMEOUT: Duration = Duration::from_secs(130);
 const CONFIRM: &str = "install";
 
 /// A release in a folder: `release.json` and the files it names.
-struct DirSource(PathBuf);
+pub(crate) struct DirSource(pub(crate) PathBuf);
 
 impl DirSource {
     fn path(&self, file: &str) -> Result<PathBuf, String> {
