@@ -65,6 +65,7 @@ fn record() -> Record {
         done: [false, false, true, true],
         table_begun: false,
         finished: false,
+        restoring: false,
     }
 }
 
