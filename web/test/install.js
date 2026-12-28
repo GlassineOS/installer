@@ -173,7 +173,7 @@ async function main() {
     assert.ok(!world.erasedWholeDisk);
     assert.strictEqual(world.ram.armed, null, 'every disk read-only again');
     const t = world.table();
-    for (const n of ['boot_a', 'system_a', 'vendor_a', 'boot_b', 'system_b', 'vendor_b', 'userdata', 'recovery']) assert.ok(extent(t, n), `${n} in the table`);
+    for (const n of ['boot_a', 'system_a', 'vendor_a', 'boot_b', 'system_b', 'vendor_b', 'glassine-recovery', 'userdata', 'recovery']) assert.ok(extent(t, n), `${n} in the table`);
     const disk = world.ram.disks[0][1];
     const k = world.release.bytes.kernel;
     const [kb] = extent(t, 'boot_b');

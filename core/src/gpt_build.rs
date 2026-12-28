@@ -38,7 +38,8 @@ pub struct Recipe {
     /// Where the new partitions go.
     #[serde(default)]
     pub place: Place,
-    /// In disk order; they take the first empty slots, in this order.
+    /// They take the first empty slots, in this order; the packed ones (no
+    /// `first_sector`) are in disk order.
     #[serde(default)]
     pub new: Vec<NewPartition>,
 }
@@ -74,6 +75,12 @@ pub struct NewPartition {
     pub attributes: String,
     /// The unique partition GUID (text form). Drawn by the caller.
     pub guid: String,
+    /// The first sector, for a partition that goes into space the source
+    /// leaves free; absent: placed as `Recipe::place` says. A partition with
+    /// a sector of its own needs nothing to shrink, and one that would
+    /// overlap anything is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_sector: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -429,11 +436,19 @@ pub fn build(source: &[u8], disk_bytes: Option<u64>, recipe: &Recipe) -> Result<
         ));
     }
     let backup_header = disk_sectors - 1;
-    // Recomputed from the geometry: the sector before the backup array.
+    // Recomputed from the geometry: the sector before the backup array. An
+    // array that doesn't grow keeps the source's place for its backup copy,
+    // which may leave room between the array and the header: a boot loader may
+    // look for it exactly there.
     let last_usable = backup_header
         .checked_sub(array_sectors + 1)
         .filter(|l| *l >= first_usable)
         .ok_or("the disk is too small for the entry array")?;
+    let last_usable = if recipe.entries == src_n {
+        last_usable.min(last_usable_before)
+    } else {
+        last_usable
+    };
     let backup_array = last_usable + 1;
 
     for r in &recipe.renames {
@@ -490,8 +505,19 @@ pub fn build(source: &[u8], disk_bytes: Option<u64>, recipe: &Recipe) -> Result<
         }
         new_specs.push((n, sectors, type_guid, guid, parse_attributes(&n.attributes)?));
     }
+    for (n, sectors, ..) in &new_specs {
+        let Some(f) = n.first_sector else { continue };
+        if f % recipe.align_sectors != 0 {
+            return Err(format!("{}: sector {f} is not a multiple of the alignment", n.name));
+        }
+        if f < first_usable || f.checked_add(*sectors).is_none_or(|e| e - 1 > last_usable) {
+            return Err(format!("{}: sector {f} is outside the usable sectors {first_usable}..{last_usable}", n.name));
+        }
+    }
+    let packed = new_specs.iter().any(|x| x.0.first_sector.is_none());
     let total = new_specs
         .iter()
+        .filter(|x| x.0.first_sector.is_none())
         .try_fold(0u64, |t, x| t.checked_add(x.1))
         .ok_or("the new partitions are larger than the disk")?;
     let end = (last_usable + 1) / recipe.align_sectors * recipe.align_sectors;
@@ -503,7 +529,7 @@ pub fn build(source: &[u8], disk_bytes: Option<u64>, recipe: &Recipe) -> Result<
             named.push(i);
         }
         let before = slots[i].last();
-        if new_specs.is_empty() {
+        if !packed {
             return Err(format!("{name} would shrink with nothing to make room for"));
         }
         let after = first_new.checked_sub(1).ok_or("the new partitions are larger than the disk")?;
@@ -521,16 +547,17 @@ pub fn build(source: &[u8], disk_bytes: Option<u64>, recipe: &Recipe) -> Result<
             last_after: after,
             freed_bytes: (before - after) * s,
         });
-    } else if !new_specs.is_empty() {
+    } else if packed {
         return Err("new partitions need a partition that shrinks to make room".into());
     }
 
-    let mut at = first_new;
+    let mut next = first_new;
     for (n, sectors, type_guid, guid, attrs) in new_specs {
         let i = slots
             .iter()
             .position(|x| x.empty())
             .ok_or_else(|| format!("no empty slot left for {}", n.name))?;
+        let at = n.first_sector.unwrap_or(next);
         let mut e = Slot { raw: [0; ENTRY_SIZE] };
         e.raw[0..16].copy_from_slice(&type_guid);
         e.raw[16..32].copy_from_slice(&guid);
@@ -550,7 +577,9 @@ pub fn build(source: &[u8], disk_bytes: Option<u64>, recipe: &Recipe) -> Result<
             attributes: attr_text(attrs),
             guid: n.guid.to_lowercase(),
         });
-        at += sectors;
+        if n.first_sector.is_none() {
+            next += sectors;
+        }
     }
     if recipe.entries != src_n || last_usable != last_usable_before {
         changes.push(Change::EntryArray {
@@ -578,6 +607,7 @@ pub fn build(source: &[u8], disk_bytes: Option<u64>, recipe: &Recipe) -> Result<
     primary.extend(header(&g, 1, backup_header, 2));
     primary.extend(&array);
     let mut backup = array;
+    backup.resize(((backup_header - backup_array) * s) as usize, 0);
     backup.extend(header(&g, backup_header, 1, backup_array));
     let built = Built {
         sector: s,

@@ -430,7 +430,17 @@ fn installed_as(w: &World, keep: bool) {
     let g = parse_gpt(&primary, SECTOR).unwrap();
     assert_eq!(g.entries, 64);
     let names: Vec<&str> = g.parts.iter().map(|p| p.name.as_str()).collect();
-    for n in ["boot_a", "system_a", "vendor_a", "boot_b", "system_b", "vendor_b", "userdata", "recovery"] {
+    for n in [
+        "boot_a",
+        "system_a",
+        "vendor_a",
+        "boot_b",
+        "system_b",
+        "vendor_b",
+        "glassine-recovery",
+        "userdata",
+        "recovery",
+    ] {
         assert!(names.contains(&n), "{n} in {names:?}");
     }
     let attrs = |n: &str| g.part(n).unwrap().attributes >> 48 & 0xff;

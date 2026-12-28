@@ -43,6 +43,11 @@ fn the_shipped_layout_is_the_lab_fixture_without_guids() {
     for n in &mut lab.new {
         n.guid.clear();
     }
+    // The GlassineOS recovery's own partition is ours, not the lab's: last, so
+    // that the others keep their slots.
+    let mut s = s;
+    let own = s.new.pop().unwrap();
+    assert_eq!((own.name.as_str(), own.first_sector), ("glassine-recovery", Some(10_486_784)));
     assert_eq!(s, lab);
 }
 
@@ -61,7 +66,15 @@ fn the_shipped_layout_matches_the_descriptions_table_step() {
             _ => None,
         })
         .collect();
-    assert_eq!(added, vec![("boot_b", 64 * MIB), ("system_b", 3 << 30), ("vendor_b", 800 * MIB)]);
+    assert_eq!(
+        added,
+        vec![
+            ("boot_b", 64 * MIB),
+            ("system_b", 3 << 30),
+            ("vendor_b", 800 * MIB),
+            ("glassine-recovery", 66_584_576)
+        ]
+    );
     // A layout that renames differently is refused against the step.
     let other = text(LAYOUT).replace("\"to\": \"vendor_a\"", "\"to\": \"vendor_x\"");
     let e = glassine_installer::ops::partition_table::layout(&fixture("noteair-stock.gpt"), DISK, other.as_bytes(), table_step(&d)).unwrap_err();

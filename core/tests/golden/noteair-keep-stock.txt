@@ -21,6 +21,7 @@ Partitions:
   boot_b (create): creates, writes
   system_b (create): creates, writes
   vendor_b (create): creates, writes
+  glassine-recovery (create): creates
   userdata (resize, 24.0 GiB): resizes
     Everything on it is deleted: files on it are lost.
   vendor (never-write, 800.0 MiB): reads

@@ -12,6 +12,7 @@
   "new": [
     { "name": "boot_b", "size": { "like": "boot" }, "type": { "like": "boot" }, "attributes": "0x0000000000000000", "guid": "" },
     { "name": "system_b", "size": { "like": "system" }, "type": { "like": "system" }, "attributes": "0x0000000000000000", "guid": "" },
-    { "name": "vendor_b", "size": { "like": "vendor" }, "type": { "like": "vendor" }, "attributes": "0x1000000000000000", "guid": "" }
+    { "name": "vendor_b", "size": { "like": "vendor" }, "type": { "like": "vendor" }, "attributes": "0x1000000000000000", "guid": "" },
+    { "name": "glassine-recovery", "size": { "bytes": 66584576 }, "type": { "guid": "0fc63daf-8483-4772-8e79-3d69d8477de4" }, "attributes": "0x0000000000000000", "guid": "", "first_sector": 10486784 }
   ]
 }

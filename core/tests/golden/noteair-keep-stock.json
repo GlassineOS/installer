@@ -123,6 +123,18 @@
       ]
     },
     {
+      "partition": "glassine-recovery",
+      "class": "create",
+      "actions": [
+        "creates"
+      ],
+      "size": null,
+      "loses_files": false,
+      "steps": [
+        "partition-table"
+      ]
+    },
+    {
       "partition": "userdata",
       "class": "resize",
       "actions": [

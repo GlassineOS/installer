@@ -12,7 +12,7 @@ file = "onyx-noteair.toml"
 repository = "GlassineOS/bootstrap-onyx-noteair"
 path = "devices/onyx-noteair.toml"
 version = "unpinned"
-sha256 = "bd66f29bce604f7c7d884aac44805fa27bf364842ca70da0785bfbf32dafdc69"
+sha256 = "f6952467ffdae3c5733fdd6105f34448955589093d783b3715d58c14b7928a77"
 
 [[copies]]
 file = "uefi-pc.toml"
