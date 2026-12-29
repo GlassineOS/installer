@@ -718,6 +718,7 @@ impl<E: InstallEdge, S: ArtifactSource> Exec<'_, E, S> {
                         primary: vec![],
                         entries: 0,
                         backup_header: 0,
+                        backup_array: 0,
                         parts: vec![],
                     }
                 }
@@ -1211,9 +1212,8 @@ impl<E: InstallEdge, S: ArtifactSource> Exec<'_, E, S> {
                         ..s
                     })?,
                 };
-                let arr = g.primary.len() as u64 - 2 * sector;
-                let backup_at = (g.backup_header * sector).saturating_sub(arr);
-                let copies = vec![(0, g.primary.len() as u64), (backup_at, arr + sector)];
+                let backup_sectors = (g.backup_header + 1).saturating_sub(g.backup_array);
+                let copies = vec![(0, g.primary.len() as u64), (g.backup_array * sector, backup_sectors * sector)];
                 (g, copies)
             }
         };

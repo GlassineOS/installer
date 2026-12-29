@@ -122,6 +122,18 @@
       ]
     },
     {
+      "partition": "glassine-boot",
+      "class": "create",
+      "actions": [
+        "creates"
+      ],
+      "size": null,
+      "loses_files": false,
+      "steps": [
+        "partition-table"
+      ]
+    },
+    {
       "partition": "glassine-recovery",
       "class": "create",
       "actions": [

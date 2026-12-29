@@ -29,12 +29,36 @@ fn recipe() -> Recipe {
 
 const DISK: u64 = 61_071_360 * 512;
 
+/// `b` against the lab builder's copies: every byte the same but for where the
+/// backup array is. The lab's builder moved it up to the header (sector end -
+/// 17), 16 sectors past where the boot loader looks; the table on the device
+/// was corrected later. So the headers' last usable sector, the backup
+/// header's array sector and the CRCs differ, and the backup copy starts 16
+/// zero sectors earlier.
+fn same_but_for_the_backup_place(b: &glassine_installer::gpt_build::Built, primary: &[u8], backup: &[u8]) {
+    let last = |h: &[u8]| glassine_installer::table::le64(h, 48);
+    let common = |h: &[u8]| {
+        let mut h = h.to_vec();
+        h[16..20].fill(0);
+        h[48..56].fill(0);
+        h[72..80].fill(0);
+        h
+    };
+    let array = 64 * 128;
+    assert_eq!(b.primary[..512], primary[..512]);
+    assert_eq!(b.primary[1024..], primary[1024..]);
+    assert_eq!(common(&b.primary[512..1024]), common(&primary[512..1024]));
+    assert_eq!((last(&b.primary[512..]), last(&primary[512..])), (61_071_326, 61_071_342));
+    assert_eq!(b.backup_sector, 61_071_327);
+    assert_eq!(b.backup[..array], backup[..array]);
+    assert!(b.backup[array..32 * 512].iter().all(|x| *x == 0));
+    assert_eq!(common(&b.backup[32 * 512..]), common(&backup[16 * 512..]));
+}
+
 #[test]
 fn the_note_air_ab_table_equals_the_lab_builders_bytes() {
     let b = build(&fixture("noteair-stock.gpt"), Some(DISK), &recipe()).unwrap();
-    assert_eq!(b.primary, fixture("noteair-ab-primary.gpt"));
-    assert_eq!(b.backup, fixture("noteair-ab-backup.gpt"));
-    assert_eq!(b.backup_sector, 61_071_343);
+    same_but_for_the_backup_place(&b, &fixture("noteair-ab-primary.gpt"), &fixture("noteair-ab-backup.gpt"));
     assert_eq!(b.backup_offset() + b.backup.len() as u64, DISK, "the backup ends on the last sector");
     let lines = b.describe();
     assert_eq!(lines.len(), 8, "{lines:#?}");
@@ -66,7 +90,7 @@ fn the_note_air_ab_table_equals_the_lab_builders_bytes() {
         Change::EntryArray {
             entries_before: 48,
             entries_after: 64,
-            last_usable_after: 61_071_342,
+            last_usable_after: 61_071_326,
             ..
         }
     ));
@@ -87,10 +111,10 @@ fn the_real_table_from_the_lab_byte_for_byte() {
         n.guid = p["partuuid"].as_str().unwrap().to_string();
     }
     let b = build(&read("gpt_main0.bin"), Some(DISK), &r).unwrap();
-    assert_eq!(sha256_hex(&b.primary), "268f0f35ad6a247557f23bac73b9f26f980b32f436f3aec326241916a610e72e");
-    assert_eq!(sha256_hex(&b.backup), "6215658aadb2771696bba3226d6fe1f0816e0fa719413821275368fb9ce6d481");
-    assert_eq!(b.primary, read("gpt_main_new.bin"));
-    assert_eq!(b.backup, read("gpt_backup_new.bin"));
+    let (primary, backup) = (read("gpt_main_new.bin"), read("gpt_backup_new.bin"));
+    assert_eq!(sha256_hex(&primary), "268f0f35ad6a247557f23bac73b9f26f980b32f436f3aec326241916a610e72e");
+    assert_eq!(sha256_hex(&backup), "6215658aadb2771696bba3226d6fe1f0816e0fa719413821275368fb9ce6d481");
+    same_but_for_the_backup_place(&b, &primary, &backup);
 }
 
 fn refused(recipe: &Recipe) -> String {
@@ -305,4 +329,45 @@ fn shrinking_for_a_placed_partition_is_refused() {
     let mut r = recipe();
     r.new = vec![own_recovery(10_486_784)];
     assert!(refused(&r).contains("nothing to make room for"));
+}
+
+/// Where the Note Air's boot loader looks for the backup entry array, whatever
+/// the header says: 33 sectors before the disk's end (`GlassineOS/abl`,
+/// PartitionTableUpdate.c). It rewrites the table when it changes a slot flag.
+const ABL_BACKUP_ARRAY: u64 = DISK / 512 - 33;
+
+/// The table the installation writes (the stock one, its array grown) keeps
+/// the backup array where the source had it.
+#[test]
+fn a_grown_array_keeps_the_backup_copy_where_the_boot_loader_looks() {
+    let src = fixture("noteair-stock.gpt");
+    let layout: Recipe = {
+        let mut r: Recipe = serde_json::from_str(&common::text("layouts/onyx-noteair.json")).unwrap();
+        for (i, n) in r.new.iter_mut().enumerate() {
+            n.guid = format!("11111111-2222-3333-4444-{i:012}");
+        }
+        r
+    };
+    let b = build(&src, Some(DISK), &layout).unwrap();
+    assert_eq!(b.backup_sector, ABL_BACKUP_ARRAY);
+    let header = &b.backup[b.backup.len() - 512..];
+    assert_eq!(glassine_installer::table::le64(header, 72), ABL_BACKUP_ARRAY, "the backup header names it");
+    assert_eq!(b.backup[..64 * 128], b.primary[1024..1024 + 64 * 128]);
+}
+
+/// An array that needs the space the source left takes it.
+#[test]
+fn an_array_larger_than_the_space_left_moves_the_backup_copy_down() {
+    // The lab's table: 64 entries, the backup array right before the header.
+    let src = fixture("noteair-ab-primary.gpt");
+    let r = Recipe {
+        entries: 128,
+        renames: vec![],
+        shrink: None,
+        new: vec![],
+        ..recipe()
+    };
+    let b = build(&src, Some(DISK), &r).unwrap();
+    assert_eq!(b.backup_sector, DISK / 512 - 33);
+    assert_eq!(b.backup.len(), 33 * 512);
 }

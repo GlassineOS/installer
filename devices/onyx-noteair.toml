@@ -359,7 +359,7 @@ select = { names = ["boot", "system", "vendor", "vbmeta", "misc", "boot_a", "sys
 class = "never-write"
 
 [[partitions]]
-select = { names = ["boot_b", "system_b", "vendor_b", "glassine-recovery"] }
+select = { names = ["boot_b", "system_b", "vendor_b", "glassine-boot", "glassine-recovery"] }
 class = "create"
 
 [[partitions]]
@@ -597,7 +597,7 @@ untried = "not tried"
 id = "secondary-recovery"
 status = "lack"
 when = { choice = "keep-stock", equals = "yes" }
-untried = "the layout has a partition of its own for the GlassineOS recovery, but not yet one for the loader that starts it, so the GlassineOS recovery is written over the stock system's"
+untried = "the layout has partitions for the GlassineOS recovery and for the loader that starts it, but releases don't bring the loader or a boot loader that starts it yet, so the GlassineOS recovery is written over the stock system's"
 
 [[capabilities]]
 id = "choose-at-start"
@@ -679,18 +679,18 @@ mode = "ram"
 after = ["write-ram-environment"]
 params.artifact = "partition-layout"
 params.renames = { boot = "boot_a", system = "system_a", vendor = "vendor_a" }
-# glassine-recovery is the GlassineOS recovery's own partition (63.5 MiB), in
-# space the stock table leaves free after vbmeta, so nothing shrinks for it:
-# `recovery` can then keep the stock system's recovery. Only the GlassineOS
-# loader starts it, and this layout has no partition for the loader yet, so the
-# write-recovery step still writes `recovery`.
+# Two partitions in space the stock table leaves free, so nothing shrinks for
+# them: glassine-boot (16 MiB, before cache) for the GlassineOS loader, and
+# glassine-recovery (63.5 MiB, after vbmeta) for the GlassineOS recovery, so
+# that `recovery` can keep the stock system's. No step writes either yet, see
+# write-recovery.
 # slot B's system partition is as big as slot A's: a release whose base needs
 # more is refused at the plan.
 params.partitions = [
   { name = "system_b", size = "3GiB", at_least = "release:base", role = "system" },
 ]
 writes = ["role:partition-table"]
-creates = ["boot_b", "system_b", "vendor_b", "glassine-recovery"]
+creates = ["boot_b", "system_b", "vendor_b", "glassine-boot", "glassine-recovery"]
 resizes = ["userdata"]
 boot_settings = ["slot-flags"]
 done = [{ key = "storage.partition.boot_b", present = true, mode = "ram" }]
@@ -770,6 +770,12 @@ point_of_no_return = false
 safe_stop = true
 untried = "the change was made to this boot image by hand in development and Android started with it; the RAM environment's writes aren't built"
 
+# It writes `recovery`, not glassine-recovery: only the loader in glassine-boot
+# answers for glassine-recovery, and only a boot loader from v3.7 on acts on it.
+# Until a release brings both, with the loader's record, an image in
+# glassine-recovery could not be started. The step moves there together with one
+# that writes glassine-boot, never before it.
+#
 # The GlassineOS recovery takes the recovery partition from the RAM
 # environment, which runs from memory by then. If this write fails, the
 # partition holds neither: the GlassineOS boot loader writes the RAM

@@ -43,11 +43,13 @@ fn the_shipped_layout_is_the_lab_fixture_without_guids() {
     for n in &mut lab.new {
         n.guid.clear();
     }
-    // The GlassineOS recovery's own partition is ours, not the lab's: last, so
-    // that the others keep their slots.
+    // The partitions for the loader and the GlassineOS recovery are ours, not
+    // the lab's: last, so that the others keep their slots, and in the order
+    // the device in development has them (slots 52 and 53).
     let mut s = s;
-    let own = s.new.pop().unwrap();
-    assert_eq!((own.name.as_str(), own.first_sector), ("glassine-recovery", Some(10_486_784)));
+    let own = s.new.split_off(s.new.len() - 2);
+    let own: Vec<_> = own.iter().map(|n| (n.name.as_str(), n.first_sector)).collect();
+    assert_eq!(own, [("glassine-boot", Some(8_454_144)), ("glassine-recovery", Some(10_486_784))]);
     assert_eq!(s, lab);
 }
 
@@ -72,9 +74,16 @@ fn the_shipped_layout_matches_the_descriptions_table_step() {
             ("boot_b", 64 * MIB),
             ("system_b", 3 << 30),
             ("vendor_b", 800 * MIB),
+            ("glassine-boot", 16 * MIB),
             ("glassine-recovery", 66_584_576)
         ]
     );
+    let slots: Vec<u32> = b
+        .changes
+        .iter()
+        .filter_map(|c| if let Change::Added { slot, .. } = c { Some(*slot) } else { None })
+        .collect();
+    assert_eq!(slots, [49, 50, 51, 52, 53]);
     // A layout that renames differently is refused against the step.
     let other = text(LAYOUT).replace("\"to\": \"vendor_a\"", "\"to\": \"vendor_x\"");
     let e = glassine_installer::ops::partition_table::layout(&fixture("noteair-stock.gpt"), DISK, other.as_bytes(), table_step(&d)).unwrap_err();
@@ -175,4 +184,19 @@ fn a_release_folder_in_images_format_is_accepted() {
     assert_eq!(p.status, Status::Ready, "{:?}", p.reasons);
     let m = &p.space.minimums[0];
     assert_eq!((m.partition.as_str(), m.at_least), ("system_b", Some(1 << 30)));
+}
+
+/// Only the loader in glassine-boot starts what is in glassine-recovery: a
+/// step may write it only after a step that writes glassine-boot.
+#[test]
+fn nothing_writes_glassine_recovery_without_the_loader_that_starts_it() {
+    let d = valid(&noteair());
+    let writes = |s: &Step, p: &str| s.writes.iter().any(|w| w == p);
+    for s in d.steps.iter().filter(|s| writes(s, "glassine-recovery")) {
+        assert!(
+            s.after.iter().any(|a| d.steps.iter().any(|b| b.id == *a && writes(b, "glassine-boot"))),
+            "{} writes glassine-recovery, and no step before it writes the loader",
+            s.id
+        );
+    }
 }

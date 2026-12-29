@@ -437,12 +437,14 @@ fn installed_as(w: &World, keep: bool) {
         "boot_b",
         "system_b",
         "vendor_b",
+        "glassine-boot",
         "glassine-recovery",
         "userdata",
         "recovery",
     ] {
         assert!(names.contains(&n), "{n} in {names:?}");
     }
+    assert_eq!(g.backup_array, DISK_SECTORS - 33, "where the boot loader looks for the backup copy");
     let attrs = |n: &str| g.part(n).unwrap().attributes >> 48 & 0xff;
     assert_eq!(attrs("boot_b"), 0x7f, "slot B pinned");
     if keep {
@@ -485,7 +487,7 @@ fn installed_as(w: &World, keep: bool) {
                 *off >= o && off + len <= o + l
             })
             || off + len <= 18 * SECTOR
-            || *off >= (DISK_SECTORS - 17) * SECTOR;
+            || *off >= (DISK_SECTORS - 33) * SECTOR;
         assert!(inside, "a write at {off}+{len}");
     }
 }

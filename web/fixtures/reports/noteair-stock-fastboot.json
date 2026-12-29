@@ -146,6 +146,7 @@
       "boot_b",
       "system_b",
       "vendor_b",
+      "glassine-boot",
       "glassine-recovery"
     ],
     "loses_files": [
