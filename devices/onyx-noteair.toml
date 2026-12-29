@@ -359,7 +359,7 @@ select = { names = ["boot", "system", "vendor", "vbmeta", "misc", "boot_a", "sys
 class = "never-write"
 
 [[partitions]]
-select = { names = ["boot_b", "system_b", "vendor_b"] }
+select = { names = ["boot_b", "system_b", "vendor_b", "glassine-recovery"] }
 class = "create"
 
 [[partitions]]
@@ -597,7 +597,7 @@ untried = "not tried"
 id = "secondary-recovery"
 status = "lack"
 when = { choice = "keep-stock", equals = "yes" }
-untried = "the device has one recovery partition and the GlassineOS recovery takes it"
+untried = "the layout has a partition of its own for the GlassineOS recovery, but not yet one for the loader that starts it, so the GlassineOS recovery is written over the stock system's"
 
 [[capabilities]]
 id = "choose-at-start"
@@ -679,13 +679,18 @@ mode = "ram"
 after = ["write-ram-environment"]
 params.artifact = "partition-layout"
 params.renames = { boot = "boot_a", system = "system_a", vendor = "vendor_a" }
+# glassine-recovery is the GlassineOS recovery's own partition (63.5 MiB), in
+# space the stock table leaves free after vbmeta, so nothing shrinks for it:
+# `recovery` can then keep the stock system's recovery. Only the GlassineOS
+# loader starts it, and this layout has no partition for the loader yet, so the
+# write-recovery step still writes `recovery`.
 # slot B's system partition is as big as slot A's: a release whose base needs
 # more is refused at the plan.
 params.partitions = [
   { name = "system_b", size = "3GiB", at_least = "release:base", role = "system" },
 ]
 writes = ["role:partition-table"]
-creates = ["boot_b", "system_b", "vendor_b"]
+creates = ["boot_b", "system_b", "vendor_b", "glassine-recovery"]
 resizes = ["userdata"]
 boot_settings = ["slot-flags"]
 done = [{ key = "storage.partition.boot_b", present = true, mode = "ram" }]

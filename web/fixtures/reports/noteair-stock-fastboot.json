@@ -145,7 +145,8 @@
     "creates": [
       "boot_b",
       "system_b",
-      "vendor_b"
+      "vendor_b",
+      "glassine-recovery"
     ],
     "loses_files": [
       "userdata"

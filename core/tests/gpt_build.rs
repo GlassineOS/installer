@@ -16,7 +16,7 @@
 
 mod common;
 use common::root;
-use glassine_installer::gpt_build::{Change, Recipe, build};
+use glassine_installer::gpt_build::{Change, NewPartition, Recipe, Size, TypeOf, build};
 use glassine_installer::lock::sha256_hex;
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -191,4 +191,118 @@ fn every_slot_the_recipe_does_not_name_is_byte_identical() {
         }
     }
     assert_eq!(b.primary[0..512], src[0..512], "the protective MBR is kept");
+}
+
+fn own_recovery(first: u64) -> NewPartition {
+    NewPartition {
+        name: "glassine-recovery".into(),
+        size: Size::Bytes(130_048 * 512),
+        type_guid: TypeOf::Guid("0fc63daf-8483-4772-8e79-3d69d8477de4".into()),
+        attributes: "0x0".into(),
+        guid: "11111111-2222-3333-4444-555555555555".into(),
+        first_sector: Some(first),
+    }
+}
+
+/// A partition put into free space of a table that already has slot B:
+/// nothing shrinks, nothing else changes, and the backup copy stays where the
+/// source had it.
+fn added_alone(src: &[u8], disk: u64) -> glassine_installer::gpt_build::Built {
+    let r = Recipe {
+        sector: 512,
+        entries: 64,
+        align_sectors: 1024,
+        renames: vec![],
+        shrink: None,
+        place: Default::default(),
+        new: vec![own_recovery(10_486_784)],
+    };
+    let b = build(src, Some(disk), &r).unwrap();
+    assert_eq!(b.changes.len(), 1, "{:#?}", b.describe());
+    let Change::Added { slot, first, last, .. } = b.changes[0] else {
+        panic!("{:?}", b.changes)
+    };
+    assert_eq!((first, last), (10_486_784, 10_616_831), "up to the sector before onyxconfig");
+    let at = 1024 + (slot as usize - 1) * 128;
+    assert!(src[at..at + 128].iter().all(|x| *x == 0), "an empty slot");
+    let (mut a, mut n) = (src[1024..1024 + 64 * 128].to_vec(), b.primary[1024..1024 + 64 * 128].to_vec());
+    a[at - 1024..at - 1024 + 128].fill(0);
+    n[at - 1024..at - 1024 + 128].fill(0);
+    assert_eq!(a, n, "every other entry byte for byte");
+    // The header differs in its two CRCs only: the usable area is the source's.
+    let (mut h, mut g) = (src[512..604].to_vec(), b.primary[512..604].to_vec());
+    for x in [&mut h, &mut g] {
+        x[16..20].fill(0);
+        x[88..92].fill(0);
+    }
+    assert_eq!(h, g);
+    assert_eq!(b.backup_offset() + b.backup.len() as u64, disk);
+    b
+}
+
+#[test]
+fn a_partition_in_free_space_needs_nothing_to_shrink() {
+    added_alone(&fixture("noteair-ab-primary.gpt"), DISK);
+}
+
+/// A source whose backup array lies further from the disk's end than its
+/// entries need (sector end - 33, where some boot loaders look for it) keeps
+/// it there.
+#[test]
+fn the_backup_array_keeps_its_place_when_the_array_does_not_grow() {
+    let mut src = fixture("noteair-ab-primary.gpt");
+    let last = DISK / 512 - 34;
+    src[512 + 48..512 + 56].copy_from_slice(&last.to_le_bytes());
+    // The fixture's last partition ends below it.
+    src[512 + 16..512 + 20].fill(0);
+    let c = glassine_installer::table::crc32(&src[512..512 + 92]);
+    src[512 + 16..512 + 20].copy_from_slice(&c.to_le_bytes());
+    let b = added_alone(&src, DISK);
+    assert_eq!(b.backup_sector, DISK / 512 - 33);
+    assert_eq!(b.backup.len(), 33 * 512);
+    assert_eq!(b.backup[..64 * 128], b.primary[1024..1024 + 64 * 128]);
+    assert!(b.backup[64 * 128..32 * 512].iter().all(|x| *x == 0));
+}
+
+/// The table read off a device (`GLASSINE_LIVE_GPT=<primary>`, never in the
+/// repository): the same build. `GLASSINE_LIVE_GPT_OUT=<dir>` keeps both copies.
+#[test]
+fn a_live_table_takes_the_recovery_partition() {
+    let Ok(p) = std::env::var("GLASSINE_LIVE_GPT") else {
+        eprintln!("GLASSINE_LIVE_GPT not set: skipped");
+        return;
+    };
+    let b = added_alone(&std::fs::read(p).unwrap(), DISK);
+    assert_eq!(b.backup_sector, DISK / 512 - 33);
+    if let Ok(o) = std::env::var("GLASSINE_LIVE_GPT_OUT") {
+        std::fs::write(format!("{o}/primary.bin"), &b.primary).unwrap();
+        std::fs::write(format!("{o}/backup.bin"), &b.backup).unwrap();
+    }
+}
+
+#[test]
+fn a_placed_partition_that_overlaps_or_is_misplaced_is_refused() {
+    let refused_at = |first: u64| {
+        let mut r = recipe();
+        r.new.push(own_recovery(first));
+        refused(&r)
+    };
+    let e = refused_at(10_485_760); // vbmeta
+    assert!(e.contains("overlap"), "{e}");
+    let e = refused_at(10_487_808); // its end reaches into onyxconfig
+    assert!(e.contains("overlap"), "{e}");
+    let e = refused_at(10_485_888); // the free space's first sector
+    assert!(e.contains("not a multiple of the alignment"), "{e}");
+    let e = refused_at(61_071_360);
+    assert!(e.contains("outside the usable sectors"), "{e}");
+    let e = refused_at(u64::MAX - 1023);
+    assert!(e.contains("outside the usable sectors"), "{e}");
+}
+
+/// With only placed partitions there is nothing to shrink for.
+#[test]
+fn shrinking_for_a_placed_partition_is_refused() {
+    let mut r = recipe();
+    r.new = vec![own_recovery(10_486_784)];
+    assert!(refused(&r).contains("nothing to make room for"));
 }
