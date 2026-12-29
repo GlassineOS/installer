@@ -177,6 +177,9 @@ pub struct Gpt {
     pub primary: Vec<u8>,
     pub entries: u32,
     pub backup_header: u64,
+    /// Where the backup copy's entry array is: right after the last usable
+    /// sector, as the table builder places it.
+    pub backup_array: u64,
     pub parts: Vec<Part>,
 }
 
@@ -243,6 +246,7 @@ pub fn parse_gpt(primary: &[u8], sector: u64) -> Result<Gpt, String> {
         primary: primary[..len as usize].to_vec(),
         entries: n,
         backup_header: le64(h, 32),
+        backup_array: le64(h, 48).saturating_add(1),
         parts,
     })
 }

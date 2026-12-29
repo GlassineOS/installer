@@ -436,19 +436,16 @@ pub fn build(source: &[u8], disk_bytes: Option<u64>, recipe: &Recipe) -> Result<
         ));
     }
     let backup_header = disk_sectors - 1;
-    // Recomputed from the geometry: the sector before the backup array. An
-    // array that doesn't grow keeps the source's place for its backup copy,
-    // which may leave room between the array and the header: a boot loader may
-    // look for it exactly there.
+    // Recomputed from the geometry: the sector before the backup array. The
+    // backup copy keeps the source's place while the array fits there, grown
+    // or not, which may leave room between the array and the header: a boot
+    // loader may look for it exactly there (the Note Air's reads and writes it
+    // 33 sectors before the disk's end, whatever the header says).
     let last_usable = backup_header
         .checked_sub(array_sectors + 1)
         .filter(|l| *l >= first_usable)
         .ok_or("the disk is too small for the entry array")?;
-    let last_usable = if recipe.entries == src_n {
-        last_usable.min(last_usable_before)
-    } else {
-        last_usable
-    };
+    let last_usable = last_usable.min(last_usable_before);
     let backup_array = last_usable + 1;
 
     for r in &recipe.renames {
