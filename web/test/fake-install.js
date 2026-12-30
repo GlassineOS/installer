@@ -290,6 +290,7 @@ function releaseFiles() {
     'partition-layout': [Buffer.from(JSON.stringify(recipe, null, 2)), 'gpt-recipe'],
     kernel: [image(MIB + 300, 33), 'raw-image'],
     base: [image(3 * MIB, 34), 'btrfs-pool-image'],
+    'loader-partition': [image(2 * MIB, 36), 'raw-image'],
     recovery: [image(MIB, 35), 'raw-image'],
   };
   const artifacts = {}, out = {};

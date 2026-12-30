@@ -21,7 +21,7 @@ Partitions:
   boot_b (create): creates, writes
   system_b (create): creates, writes
   vendor_b (create): creates, writes
-  glassine-boot (create): creates
+  glassine-boot (create): creates, writes
   glassine-recovery (create): creates
   userdata (resize, 24.0 GiB): resizes
     Everything on it is deleted: files on it are lost.
@@ -48,7 +48,7 @@ Kept from the device:
 
 Space on the computer:
   backup 8.6 GiB
-  artifacts 0 B plus base, boot-loader, kernel, partition-layout, ram-environment of unknown size
+  artifacts 0 B plus base, boot-loader, kernel, loader-partition, partition-layout, ram-environment of unknown size
   at least 8.6 GiB
 
 Least sizes from the release:
@@ -58,14 +58,14 @@ Afterwards the device:
   have start-kernel [untried]
   have fallback-boot [untried]
   lack trial-boot [untried]
-  needs recovery (the GlassineOS recovery, which isn't built yet) [untried]
+  have recovery [untried]
   needs keep-stock (slot A's boot image changed to mount its own slot's vendor partition; the installation's step changes it only where the vendor partition's check is already off, which the stock image's isn't, so it refuses the stock image) [untried]
-  lack secondary-recovery [untried]
+  needs secondary-recovery (the backup, from which the installation puts the stock system's recovery back at its end) [untried]
   needs choose-at-start (a way to pick a slot at start-up, which isn't decided) [untried]
 
 Left out (a developer's run; the release doesn't have what they write):
-  write-recovery: writes the recovery, which the release doesn't have (the GlassineOS recovery, which isn't built yet). The device ends without the GlassineOS recovery.
-    recovery holds the ram-environment, which step write-ram-environment writes instead.
+  write-recovery: writes the recovery, which the release doesn't have. The device ends without the GlassineOS recovery.
+    glassine-recovery holds what it holds now instead.
 
 Steps:
   1. back-up (back-up, in emergency) [safe stop]
@@ -100,7 +100,15 @@ Steps:
      Change Android's start-up on slot A so it finds its own files on the new layout. If its start-up isn't one the installer knows, Android is left as it is and can't start.
      if it fails: installer-can-finish via step set-slot
      if cut off after it: installer-can-finish via step set-slot
-  9. set-slot (set-boot-slot, in ram) [untried, safe stop]
+  9. write-loader (write-image, in ram) [untried, safe stop]
+     Write the GlassineOS loader, which starts GlassineOS and its recovery.
+     if it fails: installer-can-finish via step write-loader
+     if cut off after it: installer-can-finish via step set-slot
+  10. set-slot (set-boot-slot, in ram) [untried, safe stop]
      Start GlassineOS by default.
      if it fails: installer-can-finish via step set-slot
+     if cut off after it: glassine-starts via transition ram-to-glassine
+  11. restore-stock-recovery (restore-partition, in ram) [untried, safe stop]
+     Put the stock recovery back from the backup, in place of the installer's helper.
+     if it fails: glassine-starts via transition ram-to-glassine
      if cut off after it: glassine-starts via transition ram-to-glassine

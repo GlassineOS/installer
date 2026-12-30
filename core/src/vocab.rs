@@ -895,7 +895,25 @@ pub const ARTIFACT_ROLES: &[Entry] = &[
         "ram-environment",
         "a GlassineOS environment the boot loader starts from memory; it writes only the ranges the installer arms",
     ),
+    // From format 6 on (ARTIFACT_ROLES_SINCE_6): keep them last.
+    e(
+        "loader-partition",
+        "the first contents of the raw boot partition: its region table, the GlassineOS loader and the loader record",
+    ),
 ];
+
+/// The artifact roles that exist from format 6 on; they stand last in [`ARTIFACT_ROLES`].
+pub const ARTIFACT_ROLES_SINCE_6: &[&str] = &["loader-partition"];
+
+/// The artifact roles of `format`.
+pub fn artifact_roles(format: i64) -> &'static [Entry] {
+    let n = ARTIFACT_ROLES.len();
+    if format >= 6 {
+        ARTIFACT_ROLES
+    } else {
+        &ARTIFACT_ROLES[..n - ARTIFACT_ROLES_SINCE_6.len()]
+    }
+}
 
 pub const STEP_KINDS: &[Kind] = &[
     Kind {
@@ -1011,18 +1029,32 @@ pub const STEP_KINDS: &[Kind] = &[
         modes: &["glassine-ram"],
         params: &[p("partition", T::Partition, true, "the partition holding the boot image")],
     },
+    // From format 6 on (STEP_KINDS_SINCE_6): after format 3's.
+    Kind {
+        id: "restore-partition",
+        doc: "puts back what one partition held before the installation, from the backup, and checks the write by reading it back; the partition has the size it had; a plan without the backup has no such step",
+        backends: &["android-bootloader"],
+        modes: &["glassine-ram"],
+        params: &[p("partition", T::Partition, true, "the partition, in the backed-up table and in the new one")],
+    },
 ];
 
-/// The step kinds that exist from format 3 on; they stand last in [`STEP_KINDS`].
+/// The step kinds that exist from format 3 on; in [`STEP_KINDS`] only format 6's
+/// stand after them.
 pub const STEP_KINDS_SINCE_3: &[&str] = &["copy-partition", "patch-boot-image"];
+
+/// The step kinds that exist from format 6 on; they stand last in [`STEP_KINDS`].
+pub const STEP_KINDS_SINCE_6: &[&str] = &["restore-partition"];
 
 /// The step kinds of `format`.
 pub fn step_kinds(format: i64) -> &'static [Kind] {
     let n = STEP_KINDS.len();
-    if format >= 3 {
+    if format >= 6 {
         STEP_KINDS
+    } else if format >= 3 {
+        &STEP_KINDS[..n - STEP_KINDS_SINCE_6.len()]
     } else {
-        &STEP_KINDS[..n - STEP_KINDS_SINCE_3.len()]
+        &STEP_KINDS[..n - STEP_KINDS_SINCE_6.len() - STEP_KINDS_SINCE_3.len()]
     }
 }
 

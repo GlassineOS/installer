@@ -119,6 +119,10 @@ fn images_release() -> (MemorySource, BTreeMap<&'static str, (String, Vec<u8>)>)
             "partition-layout",
             ("partition-layout/onyx-noteair.json".to_string(), text(LAYOUT).into_bytes()),
         ),
+        (
+            "loader-partition",
+            ("loader-partition/glassine-boot.img".to_string(), image(16 * MIB as usize, 56)),
+        ),
         ("recovery", ("recovery/00000000000000cc.img".to_string(), image(5 * MIB as usize, 55))),
     ]);
     let entry = |role: &str, kind: &str, min: u64, extra: serde_json::Value| {
@@ -144,6 +148,7 @@ fn images_release() -> (MemorySource, BTreeMap<&'static str, (String, Vec<u8>)>)
                 serde_json::json!({"url": "https://example.invalid/abl.elf", "ref": "glassine1"})),
             "partition-layout": entry("partition-layout", "gpt-recipe", layout_len,
                 serde_json::json!({"url": "https://example.invalid/onyx-noteair.json"})),
+            "loader-partition": entry("loader-partition", "raw-image", 16 * MIB, serde_json::json!({"base": "0123456789abcdef"})),
             "recovery": entry("recovery", "raw-image", 5 * MIB, serde_json::json!({"recovery": "00000000000000cc"})),
         }
     });

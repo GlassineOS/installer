@@ -47,7 +47,9 @@ GlassineOS/bootstrap-onyx-noteair). The program embeds these copies; `--devices 
 command read the descriptions in another directory instead. In `layouts/` is the partition
 layout a release carries for a device (role `partition-layout`, kind `gpt-recipe`;
 GlassineOS/images puts `layouts/onyx-noteair.json` into the Note Air's releases, pinned by
-commit and SHA-256).
+commit and SHA-256). The first contents of the raw partition `glassine-boot` in that layout, which the Note
+Air's boot loader starts the GlassineOS loader from, come with the release too (role
+`loader-partition`, kind `raw-image`).
 
 The decision behind this is
 [0014](https://docs.glassine.org/decisions/0014-installation-and-provisioning/); the first
