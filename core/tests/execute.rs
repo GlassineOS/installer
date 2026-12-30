@@ -111,6 +111,7 @@ fn release_files() -> BTreeMap<&'static str, (Vec<u8>, Option<&'static str>)> {
         ("partition-layout", (serde_json::to_vec_pretty(&recipe).unwrap(), Some("gpt-recipe"))),
         ("kernel", (image(MIB + 300, 33), Some("raw-image"))),
         ("base", (image(3 * MIB, 34), Some("btrfs-pool-image"))),
+        ("loader-partition", (image(2 * MIB, 36), Some("raw-image"))),
         ("recovery", (image(MIB, 35), Some("raw-image"))),
     ])
 }
@@ -138,6 +139,8 @@ struct World {
     at: At,
     abl: Vec<u8>,
     recovery: Vec<u8>,
+    /// What the recovery partition held before the installation: the backup has it.
+    stock_recovery: Vec<u8>,
     devinfo: Vec<u8>,
     ram: Rc<RefCell<RamEnv>>,
     fb: Option<Rc<RefCell<FbSim>>>,
@@ -162,11 +165,13 @@ impl World {
         let g = parse_gpt(&src, SECTOR).unwrap();
         let (v, n) = g.extent("vendor").unwrap();
         disk.write(v, &image(n as usize, 40));
+        let recovery = image(g.extent("recovery").unwrap().1 as usize, 42);
         let ram = RamEnv::new(vec![("mmcblk0".into(), disk), ("mmcblk0boot0".into(), Sparse::new(4 * MIB as u64))]);
         World {
             at: At::Android,
             abl: image(MIB, 41),
-            recovery: image(8 * MIB, 42),
+            stock_recovery: recovery.clone(),
+            recovery,
             devinfo: image(4096, 43),
             ram: Rc::new(RefCell::new(ram)),
             fb: None,
@@ -333,6 +338,10 @@ impl InstallEdge for Edge {
     }
 
     async fn backup_bytes(&mut self, offset: u64, len: usize) -> Result<Vec<u8>, String> {
+        let (r, n) = parse_gpt(&self.w.source, SECTOR).unwrap().extent("recovery").unwrap();
+        if (offset, len as u64) == (r, n) {
+            return Ok(self.w.stock_recovery.clone());
+        }
         let mut b = vec![0u8; len];
         let mut s: &[u8] = &self.w.source;
         s.read_at(offset, &mut b)?;
@@ -476,12 +485,27 @@ fn installed_as(w: &World, keep: bool) {
     assert_eq!(n, m);
     assert_eq!(disk.read(va, n), disk.read(vb, n));
     assert_eq!(disk.read(va, n), image(n as usize, 40));
-    // the GlassineOS recovery isn't built: the developer's plan leaves its
-    // step out and the recovery partition keeps the RAM environment
+    // the loader's partition
+    let (o, _) = at("glassine-boot");
+    let l = &files["loader-partition"].0;
+    assert!(disk.read(o, l.len() as u64) == *l);
+    // the recovery partition: Android kept, what it held before; else the RAM
+    // environment stays there (the boot loader wrote it: not on this disk)
+    let (o, n) = at("recovery");
+    if keep {
+        assert!(disk.read(o, n) == w.stock_recovery, "the stock recovery is back");
+    } else {
+        assert!(disk.read(o, n).iter().all(|b| *b == 0));
+    }
+    // the GlassineOS recovery in its own partition
+    let (o, _) = at("glassine-recovery");
+    assert_eq!(disk.read(o, files["recovery"].0.len() as u64), files["recovery"].0);
     // nothing but the table and the steps' partitions was written
     for (_, off, len) in &ram.written {
-        let inside = ["boot_b", "system_b", "vendor_b", "recovery", if keep { "boot_a" } else { "boot_b" }]
+        let kept: &[&str] = if keep { &["boot_a", "recovery"] } else { &[] };
+        let inside = ["boot_b", "system_b", "vendor_b", "glassine-boot", "glassine-recovery"]
             .iter()
+            .chain(kept)
             .any(|n| {
                 let (o, l) = at(n);
                 *off >= o && off + len <= o + l
@@ -1010,13 +1034,13 @@ fn untried_write_steps_need_a_developer() {
     let src = source(&release_files());
     let mut j = job(&d);
     j.developer = false;
-    // a person's plan for this device is refused (its write steps are untried): never run
+    // a person's plan for this device is for developers only (its write steps are untried): never run
     let plan = the_plan(&d, false);
     let mut rec = new_record(&d, &plan, src.clone());
     let mut edge = Edge::new(World::new());
     let mut a = block(Artifacts::open(src.clone())).unwrap();
     let s = block(run(&j, &plan, &mut rec, &mut a, &mut edge)).unwrap_err();
-    assert!(s.why.contains("nothing is run"), "{s}");
+    assert!(s.why.contains("only a developer who asks"), "{s}");
     assert_eq!(edge.w.reaches, 0);
     // a developer's plan, run without asking for untried steps: stopped at the first
     let plan = the_plan(&d, true);

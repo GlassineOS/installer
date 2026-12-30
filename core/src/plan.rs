@@ -667,19 +667,24 @@ pub fn plan(ds: &[&Description], facts: &Snapshot, rec: &Recognition, input: &In
         }
     }
 
-    // The artifacts the release doesn't have yet: those a capability the
-    // choices select still `needs` (001 FR-016a, 002 FR-022).
+    // The artifacts the release doesn't have: those a capability the choices
+    // select still `needs`, and those of a capability the release at hand
+    // doesn't carry (001 FR-016a, 002 FR-022).
+    let lacks = |role: &str| input.release.as_ref().is_some_and(|r| !r.artifacts.contains_key(role));
     let missing: BTreeMap<&str, &crate::format1::CapabilityEntry> = d
         .capabilities
         .iter()
-        .filter(|c| c.status == "needs" && c.when.as_ref().is_none_or(|w| holds(w, None)))
+        .filter(|c| c.when.as_ref().is_none_or(|w| holds(w, None)))
         .filter_map(|c| Some((vocab::CAPABILITIES.iter().find(|v| v.id == c.id)?.artifact?, c)))
+        .filter(|(a, c)| c.status == "needs" || (c.status == "have" && lacks(a)))
         .collect();
     let artifact_of = |s: &Step| s.params.get("artifact").and_then(|v| v.as_str()).map(str::to_string);
 
     // The steps the choices select, in their order.
     let mut insts: Vec<Inst> = Vec::new();
-    for s in d.steps.iter().filter(|s| s.job == job.id) {
+    // Without the backup there is nothing to put back.
+    let selected = |s: &&Step| s.job == job.id && (backup_on || s.kind != "restore-partition");
+    for s in d.steps.iter().filter(selected) {
         if s.for_each.is_some() {
             for i in 0..facts.systems.len() {
                 if s.when.iter().all(|w| holds(w, Some(i))) {

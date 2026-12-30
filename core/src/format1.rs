@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! The device description (spec 002), formats 1 to 5: its structure as a
+//! The device description (spec 002), formats 1 to 6: its structure as a
 //! shape for each format (for the walker and the schema) and as typed records
 //! (for everything after; each format only adds to the one before, so one set
 //! of records reads them all).
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// The latest format; a reader reads it and every earlier one (FR-003).
-pub const FORMAT: i64 = 5;
+pub const FORMAT: i64 = 6;
 /// The earliest format a reader reads.
 pub const FIRST_FORMAT: i64 = 1;
 
@@ -735,7 +735,7 @@ fn param_shape(ty: ParamType, doc: &str, format: i64) -> Shape {
             pattern: SIZE_PATTERN,
             doc: doc.into(),
         },
-        ParamType::Artifact => se(&vocab::ids(vocab::ARTIFACT_ROLES), doc),
+        ParamType::Artifact => se(&vocab::ids(vocab::artifact_roles(format)), doc),
         ParamType::Partition => sp(PART_REF_PATTERN, doc),
         ParamType::Slot => sp("^[a-z]$", doc),
         ParamType::Renames => Shape::Map {
@@ -1135,7 +1135,7 @@ pub fn shape_for(format: i64) -> Table {
     let artifact = table(Table::new(
         "something the installation writes that doesn't come from the device (FR-019)",
         vec![
-            f("role", se(&ids(vocab::ARTIFACT_ROLES), "")),
+            f("role", se(&ids(vocab::artifact_roles(format)), "")),
             f(
                 "size",
                 Shape::IntOrStr {

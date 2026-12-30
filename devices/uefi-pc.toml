@@ -6,7 +6,7 @@
 # Nothing here has been run on a real PC yet; the install is proven on
 # QEMU with OVMF only (tests/qemu).
 
-format = 5
+format = 6
 id = "uefi-pc"
 name = "UEFI PC (x86-64)"
 backend = "uefi-pc"

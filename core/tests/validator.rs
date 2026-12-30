@@ -80,7 +80,7 @@ fn unknown_kind_parameter() {
     na(
         "params = { slot = \"b\", pin = true }",
         "params = { slot = \"b\", pin = true, speed = 3 }",
-        "steps[9].params.speed",
+        "steps[10].params.speed",
     );
 }
 
@@ -116,13 +116,13 @@ fn every_problem_at_once() {
 
 #[test]
 fn format_first() {
-    let t = mutate(&noteair(), "format = 5\nid = \"onyx-noteair\"", "id = \"onyx-noteair\"\nformat = 5");
+    let t = mutate(&noteair(), "format = 6\nid = \"onyx-noteair\"", "id = \"onyx-noteair\"\nformat = 6");
     rejects(&t, "format");
 }
 
 #[test]
 fn unknown_format() {
-    na("format = 5", "format = 0", "format");
+    na("format = 6", "format = 0", "format");
 }
 
 #[test]
@@ -134,8 +134,8 @@ fn not_toml() {
 /// nothing of it is read.
 #[test]
 fn newer_format_is_too_new_not_invalid() {
-    let t = mutate(&noteair(), "format = 5", "format = 6\nnew_key_of_format_6 = true");
-    assert!(matches!(load(&t), Loaded::TooNew { format: 6 }));
+    let t = mutate(&noteair(), "format = 6", "format = 7\nnew_key_of_format_7 = true");
+    assert!(matches!(load(&t), Loaded::TooNew { format: 7 }));
 }
 
 /// FR-003: a reader reads every earlier format too.
@@ -1060,6 +1060,24 @@ fn copy_partition_runs_in_a_ram_environment_only() {
         "kind = \"copy-partition\"\nmode = \"ram\"",
         "kind = \"copy-partition\"\nmode = \"fastboot\"",
         "steps[6].mode",
+    );
+}
+
+/// FR-003: format 5 has neither the loader partition's role nor the step that
+/// puts a partition back from the backup.
+#[test]
+fn format_5_has_none_of_format_6s_additions() {
+    let t = text("core/tests/fixtures/descriptions/onyx-noteair-format5.toml");
+    assert_eq!(valid(&t).format, 5);
+    let n = index_of(&t, "artifacts", "role = \"recovery\"");
+    rejects(
+        &mutate(&t, "role = \"recovery\"", "role = \"loader-partition\""),
+        &format!("artifacts[{n}].role"),
+    );
+    let n = index_of(&t, "steps", "kind = \"patch-boot-image\"");
+    rejects(
+        &mutate(&t, "kind = \"patch-boot-image\"", "kind = \"restore-partition\""),
+        &format!("steps[{n}].kind"),
     );
 }
 

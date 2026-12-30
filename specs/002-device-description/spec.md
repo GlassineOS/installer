@@ -96,7 +96,8 @@ pinned to,
   | 2      | No `[[supplied_files]]` (FR-018b): a mode never needs a file from the person, and the emergency mode's boot ROM facts are not fact keys. |
   | 3      | No `[data_partition]` (FR-018c): a description doesn't say which partition holds the person's data or what stays free at its end. |
   | 4      | No `keep_updates` in `[data_partition]` (FR-018c): a device keeps one earlier deployment, and its system partition is sized for four base updates (FR-019a). |
-  | 5      | This spec. |
+  | 5      | No artifact role `loader-partition` (FR-019) and no step kind `restore-partition`: an installation neither writes the raw partition a boot loader starts the GlassineOS loader from, nor puts back from the backup what a partition held. |
+  | 6      | This spec. |
 - **FR-004**: The format, vocabularies included, is also published as a machine-readable
   schema for each `format`, so editors and the device repositories' own checks validate a
   description completely without the installer. The schema names every key of the format;
@@ -309,7 +310,8 @@ pinned to,
 
 - **FR-019**: `[[artifacts]]` lists what the installation writes that doesn't come from the
   device, by role (the base, the kernel, the GlassineOS initramfs of a PC's kernel set,
-  the boot loader, the recovery, the partition layout), never by version or address: the installer's release supplies each role and
+  the boot loader, the recovery, the partition layout, the first contents of the raw
+  partition a boot loader starts the GlassineOS loader from), never by version or address: the installer's release supplies each role and
   checks its integrity. A size is marked unknown until the release supplies it.
 - **FR-019a**: The installer's release has a manifest, a JSON object whose
   `release_format` is 1, that states per artifact role what the installer reads: the

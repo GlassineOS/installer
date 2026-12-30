@@ -123,24 +123,28 @@
       "partition": "glassine-boot",
       "class": "create",
       "actions": [
-        "creates"
+        "creates",
+        "writes"
       ],
       "size": null,
       "loses_files": false,
       "steps": [
-        "partition-table"
+        "partition-table",
+        "write-loader"
       ]
     },
     {
       "partition": "glassine-recovery",
       "class": "create",
       "actions": [
-        "creates"
+        "creates",
+        "writes"
       ],
       "size": null,
       "loses_files": false,
       "steps": [
-        "partition-table"
+        "partition-table",
+        "write-recovery"
       ]
     },
     {
@@ -239,8 +243,10 @@
       "base",
       "boot-loader",
       "kernel",
+      "loader-partition",
       "partition-layout",
-      "ram-environment"
+      "ram-environment",
+      "recovery"
     ],
     "total_at_least": 0,
     "exact": false,
@@ -276,8 +282,8 @@
     },
     {
       "id": "recovery",
-      "status": "needs",
-      "with": "the GlassineOS recovery, which isn't built yet",
+      "status": "have",
+      "with": null,
       "tried": false
     },
     {
@@ -288,8 +294,8 @@
     },
     {
       "id": "secondary-recovery",
-      "status": "lack",
-      "with": null,
+      "status": "needs",
+      "with": "the backup, from which the installation puts the stock system's recovery back at its end",
       "tried": false
     },
     {
@@ -437,7 +443,7 @@
       "on_interruption": {
         "leaves": "installer-can-finish",
         "hardware": null,
-        "way_out": "step set-slot"
+        "way_out": "step write-recovery"
       }
     },
     {
@@ -453,6 +459,46 @@
         "leaves": "installer-can-finish",
         "hardware": null,
         "way_out": "step set-slot"
+      },
+      "on_interruption": {
+        "leaves": "installer-can-finish",
+        "hardware": null,
+        "way_out": "step set-slot"
+      }
+    },
+    {
+      "id": "write-loader",
+      "kind": "write-image",
+      "mode": "ram",
+      "done": "false",
+      "writes": true,
+      "tried": false,
+      "point_of_no_return": false,
+      "safe_stop": true,
+      "on_failure": {
+        "leaves": "installer-can-finish",
+        "hardware": null,
+        "way_out": "step write-loader"
+      },
+      "on_interruption": {
+        "leaves": "installer-can-finish",
+        "hardware": null,
+        "way_out": "step write-recovery"
+      }
+    },
+    {
+      "id": "write-recovery",
+      "kind": "write-image",
+      "mode": "ram",
+      "done": "false",
+      "writes": true,
+      "tried": false,
+      "point_of_no_return": false,
+      "safe_stop": true,
+      "on_failure": {
+        "leaves": "installer-can-finish",
+        "hardware": null,
+        "way_out": "step write-recovery"
       },
       "on_interruption": {
         "leaves": "installer-can-finish",
@@ -489,22 +535,10 @@
     "write-base",
     "write-vendor",
     "patch-stock-boot",
+    "write-loader",
+    "write-recovery",
     "set-slot"
   ],
-  "left_out": [
-    {
-      "step": "write-recovery",
-      "artifact": "recovery",
-      "capability": "recovery",
-      "missing": "the GlassineOS recovery, which isn't built yet",
-      "holds_instead": [
-        {
-          "partition": "recovery",
-          "step": "write-ram-environment",
-          "artifact": "ram-environment"
-        }
-      ]
-    }
-  ],
+  "left_out": [],
   "notes": []
 }

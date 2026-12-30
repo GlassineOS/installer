@@ -1226,7 +1226,7 @@ impl<E: InstallEdge, S: ArtifactSource> Exec<'_, E, S> {
                         out.insert(Range { disk, offset: *o, length: *l });
                     }
                 }
-                "write-image" | "write-base" | "copy-partition" | "patch-boot-image" => {
+                "write-image" | "write-base" | "copy-partition" | "patch-boot-image" | "restore-partition" => {
                     let name = ops::param(p, "partition").map_err(|e| self.fail(st, e.why, false, false))?;
                     if !p.writes.iter().any(|w| w == name) || never.refuses(name) {
                         return Err(self.fail(p, format!("{name} isn't a partition step {} may write", p.id), false, false));
@@ -1274,7 +1274,10 @@ impl<E: InstallEdge, S: ArtifactSource> Exec<'_, E, S> {
         } else {
             None
         };
-        let gpt = if matches!(st.kind.as_str(), "write-image" | "write-base" | "copy-partition" | "patch-boot-image") {
+        let gpt = if matches!(
+            st.kind.as_str(),
+            "write-image" | "write-base" | "copy-partition" | "patch-boot-image" | "restore-partition"
+        ) {
             Some(self.live_gpt(st).await.map_err(|s| OpError::before(s.why))?)
         } else {
             None
@@ -1287,6 +1290,20 @@ impl<E: InstallEdge, S: ArtifactSource> Exec<'_, E, S> {
                 .backup_bytes(0, sector as usize)
                 .await
                 .map_err(|e| OpError::before(format!("the backup: {e}")))?
+        } else {
+            vec![]
+        };
+        // What the partition held, whole, from the backup and its own table.
+        let backed_up = if st.kind == "restore-partition" {
+            let part = ops::param(st, "partition")?;
+            let (table, s) = self.source_table(st).await.map_err(|s| OpError::before(s.why))?;
+            let (start, len) = ops::parse_gpt(&table, s)
+                .map_err(|e| OpError::before(format!("the backed-up table: {e}")))?
+                .extent(part)
+                .ok_or_else(|| OpError::before(format!("the backed-up table has no {part}")))?;
+            let len = usize::try_from(len).map_err(|_| OpError::before(format!("{part} is too big to put back")))?;
+            let b = self.edge.backup_bytes(start, len).await;
+            b.map_err(|e| OpError::before(format!("{part} in the backup: {e}")))?
         } else {
             vec![]
         };
@@ -1357,6 +1374,10 @@ impl<E: InstallEdge, S: ArtifactSource> Exec<'_, E, S> {
                 let from = ops::param(st, "from")?;
                 let part = ops::param(st, "partition")?;
                 ops::copy_partition::run(w, disk, gpt.as_ref().unwrap(), from, part, max_hash, &mut progress).await
+            }
+            "restore-partition" => {
+                let part = ops::param(st, "partition")?;
+                ops::restore_partition::run(w, disk, gpt.as_ref().unwrap(), part, &backed_up, max_hash, &mut progress).await
             }
             k => Err(OpError::before(format!("step kind {k} isn't built for the RAM environment"))),
         }

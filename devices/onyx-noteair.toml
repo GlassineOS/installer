@@ -7,7 +7,7 @@
 # ships a copy (devices/lock.toml). Only what a recorded run shows is
 # `verified`; everything else is `untried`, with what is known in its note.
 
-format = 5
+format = 6
 id = "onyx-noteair"
 name = "Onyx Boox Note Air"
 backend = "android-bootloader"
@@ -550,6 +550,10 @@ role = "base"
 size = "unknown"
 
 [[artifacts]]
+role = "loader-partition"
+size = "unknown"
+
+[[artifacts]]
 role = "recovery"
 size = "unknown"
 
@@ -570,9 +574,8 @@ untried = "the one-shot test boot uses the recovery partition, which holds the r
 
 [[capabilities]]
 id = "recovery"
-status = "needs"
-with = "the GlassineOS recovery, which isn't built yet"
-untried = "not built"
+status = "have"
+untried = "the recovery starts from its own partition in development (2026-12-29); never from an installation"
 
 # On the A/B table the stock boot image can't find its vendor partition (it
 # mounts it by the name `vendor`, now vendor_a): Android stays on slot A but
@@ -595,9 +598,10 @@ untried = "not tried"
 
 [[capabilities]]
 id = "secondary-recovery"
-status = "lack"
+status = "needs"
+with = "the backup, from which the installation puts the stock system's recovery back at its end"
 when = { choice = "keep-stock", equals = "yes" }
-untried = "the layout has partitions for the GlassineOS recovery and for the loader that starts it, but releases don't bring the loader or a boot loader that starts it yet, so the GlassineOS recovery is written over the stock system's"
+untried = "another system's recovery in the recovery partition starts next to the GlassineOS recovery in development (2026-12-29); never the stock one put back by an installation"
 
 [[capabilities]]
 id = "choose-at-start"
@@ -682,8 +686,7 @@ params.renames = { boot = "boot_a", system = "system_a", vendor = "vendor_a" }
 # Two partitions in space the stock table leaves free, so nothing shrinks for
 # them: glassine-boot (16 MiB, before cache) for the GlassineOS loader, and
 # glassine-recovery (63.5 MiB, after vbmeta) for the GlassineOS recovery, so
-# that `recovery` can keep the stock system's. No step writes either yet, see
-# write-recovery.
+# that `recovery` can keep the stock system's (write-loader, write-recovery).
 # slot B's system partition is as big as slot A's: a release whose base needs
 # more is refused at the plan.
 params.partitions = [
@@ -770,30 +773,43 @@ point_of_no_return = false
 safe_stop = true
 untried = "the change was made to this boot image by hand in development and Android started with it; the RAM environment's writes aren't built"
 
-# It writes `recovery`, not glassine-recovery: only the loader in glassine-boot
-# answers for glassine-recovery, and only a boot loader from v3.7 on acts on it.
-# Until a release brings both, with the loader's record, an image in
-# glassine-recovery could not be started. The step moves there together with one
-# that writes glassine-boot, never before it.
-#
-# The GlassineOS recovery takes the recovery partition from the RAM
-# environment, which runs from memory by then. If this write fails, the
-# partition holds neither: the GlassineOS boot loader writes the RAM
-# environment back first.
+# The first contents of glassine-boot: the region table, the GlassineOS loader
+# and the loader's record. The boot loader starts the loader from there once
+# slot B is active; without it slot B's kernel starts directly, no start is
+# counted and glassine-recovery is never started.
+[[steps]]
+id = "write-loader"
+job = "install"
+kind = "write-image"
+mode = "ram"
+after = ["write-kernel", "write-base", "write-vendor"]
+params = { artifact = "loader-partition", partition = "glassine-boot" }
+writes = ["glassine-boot"]
+done = [{ key = "installer.step.write-loader", present = true, mode = "installer" }]
+escape.failure = { leaves = "installer-can-finish", way_out = { step = "write-loader" } }
+escape.interruption = { leaves = "installer-can-finish", way_out = { step = "write-recovery" } }
+point_of_no_return = false
+safe_stop = true
+untried = "the loader starts from glassine-boot in development, where it was written by hand; never this artifact"
+
+# Only the loader in glassine-boot starts the recovery from its own partition,
+# so this step comes after write-loader. `recovery` keeps the RAM environment
+# until the end: the boot loader's restart into the recovery always starts
+# `recovery`, so a run that is cut off gets back into the RAM environment.
 [[steps]]
 id = "write-recovery"
 job = "install"
 kind = "write-image"
 mode = "ram"
-after = ["write-kernel", "write-base", "write-vendor"]
-params = { artifact = "recovery", partition = "recovery" }
-writes = ["recovery"]
+after = ["write-loader"]
+params = { artifact = "recovery", partition = "glassine-recovery" }
+writes = ["glassine-recovery"]
 done = [{ key = "installer.step.write-recovery", present = true, mode = "installer" }]
-escape.failure = { leaves = "installer-can-finish", way_out = { step = "write-ram-environment" } }
+escape.failure = { leaves = "installer-can-finish", way_out = { step = "write-recovery" } }
 escape.interruption = { leaves = "installer-can-finish", way_out = { step = "set-slot" } }
 point_of_no_return = false
 safe_stop = true
-untried = "the GlassineOS recovery isn't built yet"
+untried = "the recovery starts from this partition in development, where it was written by hand; never by the RAM environment"
 
 # The slot flags live in the partition table's entries: the RAM environment
 # writes them, backup copy first. Not after write-recovery: a developer run
@@ -803,7 +819,7 @@ id = "set-slot"
 job = "install"
 kind = "set-boot-slot"
 mode = "ram"
-after = ["write-kernel", "write-base", "write-vendor"]
+after = ["write-loader"]
 params = { slot = "b", pin = true }
 boot_settings = ["slot-flags"]
 done = [{ key = "installer.step.set-slot", present = true, mode = "installer" }]
@@ -824,6 +840,26 @@ params = { slot = "a", unbootable = true }
 boot_settings = ["slot-flags"]
 done = [{ key = "installer.step.retire-stock", present = true, mode = "installer" }]
 escape.failure = { leaves = "installer-can-finish", way_out = { step = "retire-stock" } }
+escape.interruption = { leaves = "glassine-starts", way_out = { transition = "ram-to-glassine" } }
+point_of_no_return = false
+safe_stop = true
+untried = "not tried"
+
+# Android kept, its own recovery goes back to the recovery partition, in place
+# of the RAM environment. Last, because a run that is cut off needs the RAM
+# environment there; GlassineOS starts whether or not this step ran. A plan
+# without the backup doesn't have it: recovery then keeps the RAM environment.
+[[steps]]
+id = "restore-stock-recovery"
+job = "install"
+kind = "restore-partition"
+mode = "ram"
+after = ["set-slot"]
+when = [{ choice = "keep-stock", equals = "yes" }]
+params = { partition = "recovery" }
+writes = ["recovery"]
+done = [{ key = "installer.step.restore-stock-recovery", present = true, mode = "installer" }]
+escape.failure = { leaves = "glassine-starts", way_out = { transition = "ram-to-glassine" } }
 escape.interruption = { leaves = "glassine-starts", way_out = { transition = "ram-to-glassine" } }
 point_of_no_return = false
 safe_stop = true
@@ -862,9 +898,11 @@ write-kernel = "Write the GlassineOS kernel to slot B."
 write-base = "Write GlassineOS to slot B."
 write-vendor = "Copy the device's own vendor files to slot B."
 patch-stock-boot = "Change Android's start-up on slot A so it finds its own files on the new layout. If its start-up isn't one the installer knows, Android is left as it is and can't start."
-write-recovery = "Write the GlassineOS recovery."
+write-loader = "Write the GlassineOS loader, which starts GlassineOS and its recovery."
+write-recovery = "Write the GlassineOS recovery to its own partition."
 set-slot = "Start GlassineOS by default."
 retire-stock = "Stop Android from starting."
+restore-stock-recovery = "Put the stock recovery back from the backup, in place of the installer's helper."
 
 [texts.supplied_files.emergency-programmer]
 what = "A small program, signed by the chip's maker, that the Note Air runs in its emergency mode. Through it the installer reads the whole device for the backup, before anything changes. It isn't on the device, so the installer can't read it from there."

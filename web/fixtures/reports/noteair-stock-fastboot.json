@@ -98,9 +98,7 @@
     "signals": []
   },
   "supported": true,
-  "reasons": [
-    "the installation needs the GlassineOS recovery, which isn't built yet: it is refused until that is there (step write-recovery writes it); a developer may install without it"
-  ],
+  "reasons": [],
   "notes": [],
   "capabilities": [
     {
@@ -123,13 +121,13 @@
     },
     {
       "id": "recovery",
-      "status": "needs",
-      "with": "the GlassineOS recovery, which isn't built yet",
+      "status": "have",
+      "with": null,
       "tried": false
     }
   ],
   "plan": {
-    "status": "refused",
+    "status": "needs-answers",
     "keeps": [
       "stock system"
     ],

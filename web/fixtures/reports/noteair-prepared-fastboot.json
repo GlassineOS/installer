@@ -126,8 +126,8 @@
     },
     {
       "id": "recovery",
-      "status": "needs",
-      "with": "the GlassineOS recovery, which isn't built yet",
+      "status": "have",
+      "with": null,
       "tried": false
     }
   ],

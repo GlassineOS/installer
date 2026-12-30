@@ -122,6 +122,7 @@ export const GOLDEN_PLANS = {
   'pc-arkane-refused': { machine: 'pc-arkane', input: { developer: true } },
   'pc-arkane-replace': { machine: 'pc-arkane', input: { choices: { 'systems.1': 'replace' }, developer: true } },
   'pc-arkane-erase': { machine: 'pc-arkane', input: { choices: { 'erase-disk': 'erase' }, developer: true } },
+  'noteair-no-recovery-developer': { machine: 'noteair-stock-fastboot', input: { hardware: { 'emergency-cable': true }, developer: true, release: 'noteair-no-recovery' } },
   'noteair-developer': { machine: 'noteair-stock-fastboot', input: { developer: true } },
   'noteair-developer-cable-yes': { machine: 'noteair-stock-fastboot', input: { hardware: { 'emergency-cable': true }, developer: true } },
 };

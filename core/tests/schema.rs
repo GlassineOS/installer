@@ -54,6 +54,16 @@ fn the_format_4_schema_accepts_format_4_descriptions_only() {
     assert!(!s.contains("keep_updates"));
 }
 
+/// FR-003, FR-004: the format-5 schema reads format 5 and none of format 6's additions.
+#[test]
+fn the_format_5_schema_accepts_format_5_descriptions_only() {
+    let v = jsonschema::validator_for(&json_schema_for(5)).unwrap();
+    assert!(v.is_valid(&as_json(&text("core/tests/fixtures/descriptions/onyx-noteair-format5.toml"))));
+    assert!(!v.is_valid(&as_json(&noteair())));
+    let s = serde_json::to_string(&json_schema_for(5)).unwrap();
+    assert!(!s.contains("restore-partition") && !s.contains("loader-partition"));
+}
+
 #[test]
 fn every_vocabulary_entry_is_in_the_schema() {
     let s = serde_json::to_string(&glassine_installer::format1::json_schema()).unwrap();
@@ -87,7 +97,7 @@ fn the_schema_rejects_what_the_structure_rejects() {
     let cases = [
         ("backend = \"android-bootloader\"", "backend = \"android-bootloader\"\ncolour = \"red\""),
         ("name = \"Onyx Boox Note Air\"\nbackend", "backend"),
-        ("format = 5", "format = 6"),
+        ("format = 6", "format = 7"),
         ("kind = \"write-base\"", "kind = \"dance\""),
         (
             "params = { artifact = \"kernel\", partition = \"boot_b\" }",

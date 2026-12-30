@@ -12,6 +12,7 @@ pub mod boot_loader;
 pub mod copy_partition;
 pub mod partition_table;
 pub mod patch_boot;
+pub mod restore_partition;
 pub mod set_boot_slot;
 pub mod write_base;
 pub mod write_image;

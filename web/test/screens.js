@@ -219,9 +219,6 @@ async function main() {
   });
 
   await test('answering the plan’s question re-plans with the core’s record', async () => {
-    // For people the Note Air is refused until its recovery is built: a developer's plan has the question.
-    await go(page, '#/plan?plan=noteair-keep-stock');
-    assert.match(await page.$eval('#refused', (x) => x.textContent), /can’t be installed yet/);
     await go(page, '#/plan?plan=noteair-developer');
     assert.ok(await page.$('#needs-answers'));
     assert.ok(await page.$eval('#confirm', (b) => b.disabled));
@@ -230,11 +227,16 @@ async function main() {
       await page.waitForFunction((w) => document.documentElement.dataset.hash.includes(w) && document.documentElement.dataset.hash === location.hash, { timeout: 10000 }, `hardware.emergency-cable=${v}`);
       await page.waitForSelector(rendered, { timeout: 10000 });
     };
-    await answer('yes', '#left-out');
-    const left = await page.$eval('#left-out', (x) => x.innerText);
-    assert.match(left, /Write the GlassineOS recovery\.\s+Left out: it needs the GlassineOS recovery, which isn’t built yet|Left out: it needs the GlassineOS recovery, which isn't built yet/);
-    assert.match(left, /Its recovery partition keeps the installer’s helper instead\./);
+    await answer('yes', '#confirm:not([disabled])');
+    assert.strictEqual(await page.$('#left-out'), null);
     await answer('no', '#refused');
+  });
+
+  await test('a release without the recovery: a developer’s plan says what it leaves out', async () => {
+    await go(page, '#/plan?plan=noteair-no-recovery-developer');
+    const left = await page.$eval('#left-out', (x) => x.innerText);
+    assert.match(left, /Write the GlassineOS recovery to its own partition\.\s+Left out: the release doesn’t have it\./);
+    assert.match(left, /Its glassine-recovery partition keeps what it holds now instead\./);
   });
 
   await test('a refused plan stops: no steps, Continue off', async () => {

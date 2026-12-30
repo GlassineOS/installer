@@ -5,11 +5,11 @@
   "mode": "fastboot",
   "state": "stock",
   "job": "install",
-  "status": "refused",
+  "status": "developer-only",
   "reasons": [
-    "the installation needs the GlassineOS recovery, which isn't built yet: it is refused until that is there (step write-recovery writes it); a developer may install without it"
+    "steps replace-boot-loader, write-ram-environment, partition-table, write-kernel, write-base, write-vendor, patch-stock-boot, write-loader, write-recovery, set-slot, restore-stock-recovery write and haven't been tried on real hardware: only a developer who asks for them may run them"
   ],
-  "developer_may": true,
+  "developer_may": false,
   "questions": [
     {
       "hardware": "emergency-cable",
@@ -65,7 +65,7 @@
       "loses_files": false,
       "steps": [
         "write-ram-environment",
-        "write-recovery"
+        "restore-stock-recovery"
       ]
     },
     {
@@ -126,24 +126,28 @@
       "partition": "glassine-boot",
       "class": "create",
       "actions": [
-        "creates"
+        "creates",
+        "writes"
       ],
       "size": null,
       "loses_files": false,
       "steps": [
-        "partition-table"
+        "partition-table",
+        "write-loader"
       ]
     },
     {
       "partition": "glassine-recovery",
       "class": "create",
       "actions": [
-        "creates"
+        "creates",
+        "writes"
       ],
       "size": null,
       "loses_files": false,
       "steps": [
-        "partition-table"
+        "partition-table",
+        "write-recovery"
       ]
     },
     {
@@ -261,6 +265,7 @@
       "base",
       "boot-loader",
       "kernel",
+      "loader-partition",
       "partition-layout",
       "ram-environment",
       "recovery"
@@ -299,8 +304,8 @@
     },
     {
       "id": "recovery",
-      "status": "needs",
-      "with": "the GlassineOS recovery, which isn't built yet",
+      "status": "have",
+      "with": null,
       "tried": false
     },
     {
@@ -311,8 +316,8 @@
     },
     {
       "id": "secondary-recovery",
-      "status": "lack",
-      "with": null,
+      "status": "needs",
+      "with": "the backup, from which the installation puts the stock system's recovery back at its end",
       "tried": false
     },
     {
@@ -484,6 +489,26 @@
       }
     },
     {
+      "id": "write-loader",
+      "kind": "write-image",
+      "mode": "ram",
+      "done": "false",
+      "writes": true,
+      "tried": false,
+      "point_of_no_return": false,
+      "safe_stop": true,
+      "on_failure": {
+        "leaves": "installer-can-finish",
+        "hardware": null,
+        "way_out": "step write-loader"
+      },
+      "on_interruption": {
+        "leaves": "installer-can-finish",
+        "hardware": null,
+        "way_out": "step write-recovery"
+      }
+    },
+    {
       "id": "write-recovery",
       "kind": "write-image",
       "mode": "ram",
@@ -495,7 +520,7 @@
       "on_failure": {
         "leaves": "installer-can-finish",
         "hardware": null,
-        "way_out": "step write-ram-environment"
+        "way_out": "step write-recovery"
       },
       "on_interruption": {
         "leaves": "installer-can-finish",
@@ -522,6 +547,26 @@
         "hardware": null,
         "way_out": "transition ram-to-glassine"
       }
+    },
+    {
+      "id": "restore-stock-recovery",
+      "kind": "restore-partition",
+      "mode": "ram",
+      "done": "false",
+      "writes": true,
+      "tried": false,
+      "point_of_no_return": false,
+      "safe_stop": true,
+      "on_failure": {
+        "leaves": "glassine-starts",
+        "hardware": null,
+        "way_out": "transition ram-to-glassine"
+      },
+      "on_interruption": {
+        "leaves": "glassine-starts",
+        "hardware": null,
+        "way_out": "transition ram-to-glassine"
+      }
     }
   ],
   "untried_steps": [
@@ -532,8 +577,10 @@
     "write-base",
     "write-vendor",
     "patch-stock-boot",
+    "write-loader",
     "write-recovery",
-    "set-slot"
+    "set-slot",
+    "restore-stock-recovery"
   ],
   "left_out": [],
   "notes": []

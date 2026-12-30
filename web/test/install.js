@@ -181,6 +181,10 @@ async function main() {
     const b = world.release.bytes.base;
     const [sb] = extent(t, 'system_b');
     assert.ok(disk.read(sb, b.length).equals(b), 'the base in system_b');
+    const l = world.release.bytes['loader-partition'];
+    assert.ok(disk.read(extent(t, 'glassine-boot')[0], l.length).equals(l), 'the loader’s partition in glassine-boot');
+    const r = world.release.bytes.recovery;
+    assert.ok(disk.read(extent(t, 'glassine-recovery')[0], r.length).equals(r), 'the recovery in glassine-recovery');
     const [va, n] = extent(t, 'vendor_a'), [vb, m] = extent(t, 'vendor_b');
     assert.strictEqual(n, m);
     assert.ok(disk.read(vb, n).equals(world.vendor) && disk.read(va, n).equals(image(n, 40)), 'vendor copied to slot B');
@@ -216,7 +220,7 @@ async function main() {
     let t = await text(page);
     assert.match(t, /Resume from step 4/);
     assert.deepStrictEqual(await page.$$eval('#run-steps li', (xs) => xs.map((x) => x.dataset.record)),
-      ['done', 'done', 'done', ...before.journal.some((e) => e.step === 'partition-table') ? ['open'] : ['not-started'], 'not-started', 'not-started', 'not-started', 'not-started', 'not-started']);
+      ['done', 'done', 'done', ...before.journal.some((e) => e.step === 'partition-table') ? ['open'] : ['not-started'], 'not-started', 'not-started', 'not-started', 'not-started', 'not-started', 'not-started', 'not-started']);
     assert.ok(await page.$eval('#resume-install', (x) => x.disabled), 'it resumes without the release');
     tree.pick = 'Release';
     await page.click('#run-release-choose');

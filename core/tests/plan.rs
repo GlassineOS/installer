@@ -28,12 +28,12 @@ fn input(choices: &[(&str, &str)], hardware: &[(&str, bool)], developer: bool) -
     }
 }
 
-/// The Note Air as it will be once its GlassineOS recovery is built.
-fn noteair_with_recovery() -> String {
+/// The Note Air as it was before its GlassineOS recovery was built.
+fn noteair_without_recovery() -> String {
     mutate(
         &noteair(),
-        "status = \"needs\"\nwith = \"the GlassineOS recovery, which isn't built yet\"",
-        "status = \"have\"",
+        "id = \"recovery\"\nstatus = \"have\"",
+        "id = \"recovery\"\nstatus = \"needs\"\nwith = \"the GlassineOS recovery, which isn't built yet\"",
     )
 }
 
@@ -49,7 +49,7 @@ fn plan_with(description: &str, i: &Input) -> glassine_installer::plan::Plan {
 /// people, with what is missing; the steps stay listed.
 #[test]
 fn note_air_keep_stock() {
-    let p = run("noteair-keep-stock", "noteair-stock-fastboot", Input::default());
+    let p = plan_with(&noteair_without_recovery(), &Input::default());
     assert_eq!(p.status, Status::Refused);
     assert!(
         p.reasons
@@ -66,8 +66,8 @@ fn note_air_keep_stock() {
     let userdata = p.partitions.iter().find(|x| x.partition == "userdata").unwrap();
     assert!(userdata.loses_files);
     assert!(!p.space.exact, "artifact sizes are unknown, so the space is 'at least'");
-    // Once the recovery is there, the plan asks its question first.
-    let p = plan_with(&noteair_with_recovery(), &Input::default());
+    // With the recovery there, the plan asks its question first.
+    let p = run("noteair-keep-stock", "noteair-stock-fastboot", Input::default());
     assert_eq!(p.status, Status::NeedsAnswers);
     assert_eq!(p.questions[0].hardware, "emergency-cable");
 }
@@ -77,11 +77,11 @@ fn note_air_keep_stock() {
 /// instead, and goes on; set-slot no longer waits for it.
 #[test]
 fn note_air_without_stock_for_a_developer() {
-    let p = run(
-        "noteair-no-stock-developer",
-        "noteair-stock-fastboot",
-        input(&[("keep-stock", "no")], &[("emergency-cable", true)], true),
-    );
+    let i = input(&[("keep-stock", "no")], &[("emergency-cable", true)], true);
+    let p = run("noteair-no-stock-developer", "noteair-stock-fastboot", i.clone());
+    assert_eq!(p.status, Status::Ready);
+    assert!(p.left_out.is_empty() && p.steps.iter().any(|s| s.id == "write-recovery"));
+    let p = plan_with(&noteair_without_recovery(), &i);
     assert_eq!(p.status, Status::Ready);
     assert!(p.steps.iter().any(|s| s.id == "retire-stock"));
     assert!(p.steps.iter().all(|s| s.id != "write-recovery"));
@@ -93,14 +93,11 @@ fn note_air_without_stock_for_a_developer() {
         ("write-recovery", "recovery", "recovery")
     );
     assert_eq!(l.missing.as_deref(), Some("the GlassineOS recovery, which isn't built yet"));
-    assert_eq!(l.holds_instead[0].partition, "recovery");
+    assert_eq!(l.holds_instead[0].partition, "glassine-recovery");
     let h = &l.holds_instead[0];
-    assert_eq!(
-        (h.step.as_deref(), h.artifact.as_deref()),
-        (Some("write-ram-environment"), Some("ram-environment"))
-    );
+    assert_eq!((h.step.as_deref(), h.artifact.as_deref()), (None, None), "nothing else writes it");
     // The way out that named the left-out step goes on where its interruption would.
-    let v = p.steps.iter().find(|s| s.id == "write-vendor").unwrap();
+    let v = p.steps.iter().find(|s| s.id == "write-loader").unwrap();
     assert_eq!(v.on_interruption.way_out, "step set-slot");
     assert!(
         p.steps
@@ -109,16 +106,53 @@ fn note_air_without_stock_for_a_developer() {
     );
     let txt = render(&p, Some(&valid(&noteair())));
     assert!(txt.contains("write-recovery: writes the recovery, which the release doesn't have (the GlassineOS recovery, which isn't built yet). The device ends without the GlassineOS recovery."), "{txt}");
-    assert!(
-        txt.contains("recovery holds the ram-environment, which step write-ram-environment writes instead."),
-        "{txt}"
-    );
+}
+
+/// Android kept, its recovery goes back last, from the backup; with Android
+/// retired or without the backup there is no such step.
+#[test]
+fn the_stock_recovery_goes_back_from_the_backup() {
+    let ids = |choices: &[(&str, &str)]| -> Vec<String> {
+        let p = plan_with(&noteair(), &input(choices, &[("emergency-cable", true)], true));
+        assert_eq!(p.status, Status::Ready, "{:?}", p.reasons);
+        p.steps.iter().map(|s| s.id.clone()).collect()
+    };
+    let all = ids(&[]);
+    let at = |id: &str| all.iter().position(|s| s == id).unwrap_or_else(|| panic!("{id} in {all:?}"));
+    assert!(at("write-loader") < at("write-recovery") && at("write-loader") < at("set-slot"));
+    assert_eq!(at("restore-stock-recovery"), all.len() - 1);
+    assert!(at("set-slot") < at("restore-stock-recovery"));
+    for c in [&[("keep-stock", "no")][..], &[("backup", "off")][..]] {
+        assert!(ids(c).iter().all(|s| s != "restore-stock-recovery"), "{c:?}");
+    }
+}
+
+/// 001 FR-016a: a release that carries no recovery is as good as none built:
+/// refused for people, the step left out for a developer.
+#[test]
+fn a_release_without_the_recovery_leaves_it_out() {
+    let without = |developer: bool| Input {
+        release: Some(release("noteair-no-recovery")),
+        ..input(&[], &[("emergency-cable", true)], developer)
+    };
+    let p = plan_with(&noteair(), &without(false));
+    assert_eq!(p.status, Status::Refused);
+    assert!(p.reasons.iter().any(|r| r.contains("write-recovery")), "{:?}", p.reasons);
+    let p = run("noteair-no-recovery-developer", "noteair-stock-fastboot", without(true));
+    assert_eq!(p.status, Status::Ready, "{:?}", p.reasons);
+    let l: Vec<_> = p.left_out.iter().map(|l| (l.step.as_str(), l.missing.as_deref())).collect();
+    assert_eq!(l, [("write-recovery", None)]);
+    let mut i = without(true);
+    let r = i.release.as_mut().unwrap();
+    let any = r.artifacts["kernel"].clone();
+    r.artifacts.insert("recovery".into(), any);
+    assert!(plan_with(&noteair(), &i).left_out.is_empty());
 }
 
 /// Without a missing artifact nothing is left out.
 #[test]
 fn nothing_is_left_out_once_the_recovery_is_there() {
-    let p = plan_with(&noteair_with_recovery(), &input(&[], &[("emergency-cable", true)], true));
+    let p = plan_with(&noteair(), &input(&[], &[("emergency-cable", true)], true));
     assert_eq!(p.status, Status::Ready, "{:?}", p.reasons);
     assert!(p.left_out.is_empty());
     assert!(p.steps.iter().any(|s| s.id == "write-recovery"));
@@ -127,9 +161,6 @@ fn nothing_is_left_out_once_the_recovery_is_there() {
 #[test]
 fn untried_write_steps_are_for_developers_only() {
     let p = run("noteair-cable-yes", "noteair-stock-fastboot", input(&[], &[("emergency-cable", true)], false));
-    assert_eq!(p.status, Status::Refused, "people: refused until the recovery is there");
-    assert!(p.untried_steps.contains(&"replace-boot-loader".to_string()));
-    let p = plan_with(&noteair_with_recovery(), &input(&[], &[("emergency-cable", true)], false));
     assert_eq!(p.status, Status::DeveloperOnly);
     assert!(p.untried_steps.contains(&"replace-boot-loader".to_string()));
     // The developer's plan with the question answered.
@@ -139,7 +170,7 @@ fn untried_write_steps_are_for_developers_only() {
         input(&[], &[("emergency-cable", true)], true),
     );
     assert_eq!(p.status, Status::Ready, "{:?}", p.reasons);
-    assert_eq!(p.left_out.len(), 1);
+    assert!(p.left_out.is_empty());
     // and before it is answered
     let p = run("noteair-developer", "noteair-stock-fastboot", input(&[], &[], true));
     assert_eq!(p.status, Status::NeedsAnswers);
