@@ -80,7 +80,7 @@ fn unknown_kind_parameter() {
     na(
         "params = { slot = \"b\", pin = true }",
         "params = { slot = \"b\", pin = true, speed = 3 }",
-        "steps[9].params.speed",
+        "steps[10].params.speed",
     );
 }
 

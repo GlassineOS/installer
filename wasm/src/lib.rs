@@ -669,9 +669,11 @@ mod tests {
         let p: Value = serde_json::from_str(&plan_record(&f, r#"{"hardware": {"emergency-cable": true}, "developer": true}"#).unwrap()).unwrap();
         assert_eq!(p["plan_format"], 1);
         assert_eq!(p["status"], "ready");
-        // For people the Note Air is refused until its GlassineOS recovery is built.
+        // For people the question is asked too; then the untried steps are for developers only.
         let p: Value = serde_json::from_str(&plan_record(&f, "").unwrap()).unwrap();
-        assert_eq!(p["status"], "refused");
+        assert_eq!(p["status"], "needs-answers");
+        let p: Value = serde_json::from_str(&plan_record(&f, r#"{"hardware": {"emergency-cable": true}}"#).unwrap()).unwrap();
+        assert_eq!(p["status"], "developer-only");
         let p: Value = serde_json::from_str(&plan_record(&f, r#"{"developer": true}"#).unwrap()).unwrap();
         assert_eq!(p["status"], "needs-answers");
     }

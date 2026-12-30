@@ -566,6 +566,7 @@ mod tests {
             ("partition-layout", "gpt-recipe"),
             ("kernel", "raw-image"),
             ("base", "btrfs-pool-image"),
+            ("loader-partition", "raw-image"),
             ("recovery", "raw-image"),
         ] {
             m.insert(
@@ -605,9 +606,11 @@ mod tests {
     #[test]
     fn a_plan_that_isnt_run_makes_no_record() {
         let f = fixture("noteair-stock-fastboot");
-        // For people the Note Air is refused while its recovery isn't built.
-        let e: Value = serde_json::from_str(&new_record("onyx-noteair", &f, "", &manifest(), "x", None).unwrap_err()).unwrap();
-        assert_eq!(e["error"], "input");
+        // For people the Note Air's untried steps aren't run, whatever they answer.
+        for answers in ["", r#"{"hardware": {"emergency-cable": true}}"#] {
+            let e: Value = serde_json::from_str(&new_record("onyx-noteair", &f, answers, &manifest(), "x", None).unwrap_err()).unwrap();
+            assert_eq!(e["error"], "input", "{answers}");
+        }
         // A release without the kernel.
         let mut m: Value = serde_json::from_str(&manifest()).unwrap();
         m["artifacts"].as_object_mut().unwrap().remove("kernel");
